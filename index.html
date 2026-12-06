@@ -293,8 +293,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     content:"";display:block;margin-top:10px;height:1px;
     background:linear-gradient(90deg,rgba(214,120,155,.55),rgba(214,120,155,0));
   }
-  #letter p{margin:0 0 13px;text-align:justify;text-shadow:0 1px 0 rgba(255,255,255,.7)}
-  #letter .sign{margin-top:16px;text-align:right;color:#b3698a;letter-spacing:.08em}
+  #letter p{margin:0 0 13px;text-indent:2em;text-align:justify;text-shadow:0 1px 0 rgba(255,255,255,.7)}
+  #letter .sign{margin-top:20px;text-indent:0;text-align:right;color:#b3698a;letter-spacing:.08em;font-size:15px}
   #letter .act{display:flex;justify-content:center;margin-top:6px}
   #letter .btn{
     pointer-events:auto;min-height:42px;padding:0 26px;font-size:13px;letter-spacing:.22em;
@@ -409,12 +409,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <div id="letter" hidden>
   <div class="paper">
     <h2>柚子大王！见字如见面。</h2>
-    <p>我们是在 11 月 9 号的晚上认识的，嘿嘿其实当时我真没想到会有后面这么多事情。我只不过是想找人来聊聊天，因为我现实的朋友他们都不太理解我，你是第一个愿意听我讲完所有事情的人，很感谢你。</p>
-    <p>这是我们认识的第 27 天。这段日子，有开心也有难过，发生了很多事情，但我们依旧走了过来。我们也慢慢互相了解，说起小时候各种各样的趣事。还记得你以前写的日记，里面男主角好多呀，当时想想，你小时候一定很胆小，又见一个爱一个哈哈哈。</p>
+    <p>我们是在11月9号的晚上认识的，没想到过的这么快，这是我们认识的第 27 天。这段日子，有开心也有难过，发生了很多事情，但我们依旧走了过来。我们也慢慢互相了解，说起小时候各种各样的趣事。还记得你以前写的日记，里面男主角好多呀，当时想想，你小时候一定很胆小，又见一个爱一个哈哈哈。</p>
+    
     <p>“与君初相识，犹如故人归”，我以前只当是句好听的话，直到遇见你，才觉得原来是这个意思。我们很默契，有时候我心里想的事情，你立马就能懂；我不开心的时候，你也会安静听我倾诉。和你相处总是自在安心，这在人海里其实很珍贵。</p>
     <p>我很珍惜这份难得的同频。也希望不止这二十七天，往后的很长很长的日子里，我们都能是很要好的朋友。愿年年岁岁一同走过，慢慢相处，慢慢熟悉，把这份合拍留得久一些，再久一些。</p>
     <p>愿你往后的日子轻松顺遂，常常有自己的小快乐。不管以后忙起来，还是偶尔有点烦心事，都可以随时来找我说说。我就在这里，听你讲那些细碎的日常。</p>
     <p>很开心，二十七天前，和你相遇。也很期待，往后的很多天，都还能和你说说话。</p>
+    <div class="sign">2026年12月6日</div>
     <div class="act"><button class="btn" id="btnLetterClose" type="button">合上</button></div>
   </div>
 </div>
@@ -3913,17 +3914,25 @@ letterGroup.add(letterMesh);
 scene.add(letterGroup);
 
 let letterBreath = 0;
+let letterFade = 0;                                  // the envelope only shows up once the tree is finished
+letterGroup.visible = false;
 (function breatheLetter() {
   letterBreath += 0.016;
   const k = Math.sin(letterBreath * 1.5);
+  const target = clockT >= TL.grow + 1.2 ? 1 : 0;
+  letterFade += (target - letterFade) * 0.055;
+  if (letterFade < 0.004) letterFade = 0;
+  letterGroup.visible = letterFade > 0;
   letterMesh.position.y = 0.004 + k * 0.0035;
-  letterMesh.material.opacity = 0.94 + 0.06 * k;
+  letterMesh.material.opacity = (0.94 + 0.06 * k) * letterFade;
+  letterGlow.material.opacity = letterFade;
   letterGroup.scale.setScalar(1 + 0.012 * k);
   requestAnimationFrame(breatheLetter);
 })();
 
 const letterHitVec = new THREE.Vector3();
 function letterAt(u, v, reach) {
+  if (letterFade < 0.35) return false;
   letterMesh.getWorldPosition(letterHitVec).project(camera);
   if (letterHitVec.z > 1) return false;
   const d = Math.hypot((letterHitVec.x * 0.5 + 0.5 - u) * VIEW.aspect, letterHitVec.y * 0.5 + 0.5 - v);
