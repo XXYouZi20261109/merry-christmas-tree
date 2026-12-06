@@ -430,7 +430,8 @@ const CONFIG = {
   /* drop resolution and particle counts when frames stay slow (?quality=high turns this off) */
   quality: { slowMs: 26, sample: 90 },
   /* tap an ornament to read one of these */
-  wishes: ['愿你平安喜乐', '圣诞快乐呀', '所愿皆成真', '新的一年闪闪发光', '愿好运常伴', '今天也要开心', '万事胜意', '温暖过冬'],
+  wishes: ['圣诞快乐呀~', '柚子大王最棒啦！', '所愿皆成真~', '我会一直在！', '今天也要开心呀~', '你要加油哦！！', '好运常伴！！', '我想你啦~', '永远健康身体倍棒！', '柚子大王！！！', '最美丽的柚子大王！', '吃吃喝喝烦恼走开~', '我们永远是最好的！！'],
+  starWish: '2026年11月9日',
   shareBase: '',
   /* particle fireworks behind the tree once it is lit; sizes are fractions of the frame height */
   fireworks: {
@@ -3766,16 +3767,34 @@ function ornamentAt(u, v, reach) {
 }
 
 let wishTimer = 0;
-function showWish(hit, x, y) {
-  hit.ornament.tappedAt = performance.now();
-  wishBox.textContent = CONFIG.wishes[hit.index % CONFIG.wishes.length];
+function popWish(text, x, y, seed) {
+  wishBox.textContent = text;
   const half = wishBox.offsetWidth / 2 + 8;
   wishBox.style.left = clamp(x, half, innerWidth - half) + 'px';
   wishBox.style.top = Math.max(60, y) + 'px';
   wishBox.classList.add('is-on');
   clearTimeout(wishTimer);
   wishTimer = setTimeout(() => wishBox.classList.remove('is-on'), 2600);
-  if (sound.ctx && sound.on) bell(sound.ctx.currentTime, 91 + (hit.index % 5), 0.22);
+  if (sound.ctx && sound.on) bell(sound.ctx.currentTime, 91 + (seed % 5), 0.22);
+}
+
+function showWish(hit, x, y) {
+  hit.ornament.tappedAt = performance.now();
+  popWish(CONFIG.wishes[hit.index % CONFIG.wishes.length], x, y, hit.index);
+}
+
+/* the big white star on the crown carries a line of its own */
+const starHitVec = new THREE.Vector3();
+function starAt(u, v, reach) {
+  if (clockT < TL.intro) return false;
+  starGroup.getWorldPosition(starHitVec).project(camera);
+  if (starHitVec.z > 1) return false;
+  const d = Math.hypot((starHitVec.x * 0.5 + 0.5 - u) * VIEW.aspect, starHitVec.y * 0.5 + 0.5 - v);
+  return d < reach;
+}
+
+function showStarWish(x, y) {
+  popWish(CONFIG.starWish, x, y, 1);
 }
 
 function launchUserShell(u, v) {
@@ -3797,6 +3816,7 @@ function handleTap(e) {
   if (exporting || !gate.hidden) return;
   const touch = e.pointerType === 'touch';
   const { u, v } = pointOnFrame(e);
+  if (starAt(u, v, touch ? 0.075 : 0.06)) { showStarWish(e.clientX, e.clientY); return; }
   const hit = ornamentAt(u, v, touch ? 0.035 : 0.025);
   if (hit) showWish(hit, e.clientX, e.clientY);
   else if (playing && clockT >= TL.burst && v > VIEW.horizon + 0.06) launchUserShell(u, v);
@@ -3817,7 +3837,7 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse') return;
   const { u, v } = pointOnFrame(e);
-  canvas.style.cursor = ornamentAt(u, v, 0.025) ? 'pointer' : '';
+  canvas.style.cursor = (starAt(u, v, 0.06) || ornamentAt(u, v, 0.025)) ? 'pointer' : '';
 });
 
 btnSound.addEventListener('click', () => setSound(!sound.on));
