@@ -3823,8 +3823,8 @@ function paintEnvelope(cv) {
   c.fillRect(0, 0, W, H);
 
   const body = c.createLinearGradient(x, y, x + w * 0.25, y + h);
-  body.addColorStop(0, '#ffd3e2');
-  body.addColorStop(1, '#ff9dc0');
+  body.addColorStop(0, '#f9c8db');
+  body.addColorStop(1, '#eea4c1');
   rr(c, x, y, w, h, r);
   c.fillStyle = body;
   c.fill();
@@ -3838,18 +3838,18 @@ function paintEnvelope(cv) {
   c.lineTo(x + w, y + h * 0.06);
   c.closePath();
   const flap = c.createLinearGradient(0, y, 0, y + h * 0.62);
-  flap.addColorStop(0, '#ffb7d0');
-  flap.addColorStop(1, '#f887ad');
+  flap.addColorStop(0, '#f2bcd2');
+  flap.addColorStop(1, '#e39ab6');
   c.fillStyle = flap;
   c.fill();
-  c.strokeStyle = 'rgba(176,66,110,.72)';
-  c.lineWidth = 5;
+  c.strokeStyle = 'rgba(158,74,110,.66)';
+  c.lineWidth = 4;
   c.stroke();
   c.restore();
 
   rr(c, x, y, w, h, r);
-  c.strokeStyle = 'rgba(255,255,255,.85)';
-  c.lineWidth = 4;
+  c.strokeStyle = 'rgba(255,255,255,.55)';
+  c.lineWidth = 3;
   c.stroke();
 
   const hx = W / 2, hy = y + h * 0.60, s = 33;
@@ -3877,15 +3877,15 @@ if ('colorSpace' in letterTex) letterTex.colorSpace = THREE.SRGBColorSpace;
 letterTex.anisotropy = 4;
 
 const letterGroup = new THREE.Group();
-letterGroup.position.set(-1.0, 0.125, 0.38);
+letterGroup.position.set(-0.52, 0.11, 0.64);
 letterGroup.rotation.y = 0.46;
 function paintLetterGlow() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 128;
   const c = cv.getContext('2d');
   const g = c.createRadialGradient(64, 64, 3, 64, 64, 64);
-  g.addColorStop(0, 'rgba(255,140,190,.20)');
-  g.addColorStop(0.5, 'rgba(255,140,190,.06)');
+  g.addColorStop(0, 'rgba(255,140,190,.13)');
+  g.addColorStop(0.5, 'rgba(255,140,190,.04)');
   g.addColorStop(1, 'rgba(255,140,190,0)');
   c.fillStyle = g;
   c.fillRect(0, 0, 128, 128);
@@ -3913,6 +3913,7 @@ letterMesh.renderOrder = 3;
 letterGroup.add(letterMesh);
 scene.add(letterGroup);
 
+const LETTER_BASE = 0.72;                           // sits smaller so it blends into the snow
 let letterBreath = 0;
 let letterFade = 0;                                  // the envelope only shows up once the tree is finished
 letterGroup.visible = false;
@@ -3923,10 +3924,11 @@ letterGroup.visible = false;
   letterFade += (target - letterFade) * 0.055;
   if (letterFade < 0.004) letterFade = 0;
   letterGroup.visible = letterFade > 0;
+  letterGroup.position.set(lerp(-1.02, -0.46, VIEW.portrait), 0.11, lerp(0.36, 0.70, VIEW.portrait));   // tucked in on phones, further left on wide frames
   letterMesh.position.y = 0.004 + k * 0.0035;
-  letterMesh.material.opacity = (0.94 + 0.06 * k) * letterFade;
+  letterMesh.material.opacity = (0.88 + 0.05 * k) * letterFade;
   letterGlow.material.opacity = letterFade;
-  letterGroup.scale.setScalar(1 + 0.012 * k);
+  letterGroup.scale.setScalar((1 + 0.01 * k) * LETTER_BASE * lerp(1, 0.76, VIEW.portrait));
   requestAnimationFrame(breatheLetter);
 })();
 
@@ -4022,7 +4024,7 @@ function handleTap(e) {
   if (exporting || !gate.hidden) return;
   const touch = e.pointerType === 'touch';
   const { u, v } = pointOnFrame(e);
-  if (letterAt(u, v, touch ? 0.085 : 0.062)) { openLetter(); return; }
+  if (letterAt(u, v, touch ? 0.068 : 0.05)) { openLetter(); return; }
   if (starAt(u, v, touch ? 0.075 : 0.06)) { showStarWish(e.clientX, e.clientY); return; }
   const hit = ornamentAt(u, v, touch ? 0.035 : 0.025);
   if (hit) showWish(hit, e.clientX, e.clientY);
@@ -4044,7 +4046,7 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse') return;
   const { u, v } = pointOnFrame(e);
-  canvas.style.cursor = (letterAt(u, v, 0.062) || starAt(u, v, 0.06) || ornamentAt(u, v, 0.025)) ? 'pointer' : '';
+  canvas.style.cursor = (letterAt(u, v, 0.05) || starAt(u, v, 0.06) || ornamentAt(u, v, 0.025)) ? 'pointer' : '';
 });
 
 btnSound.addEventListener('click', () => setSound(!sound.on));
