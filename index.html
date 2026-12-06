@@ -269,6 +269,41 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @keyframes glowPulse{0%,100%{opacity:.72;transform:translate(-50%,-50%) scale(1)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.09)}}
   @keyframes rise{0%{transform:translateY(0) scale(.5);opacity:0}18%{opacity:.95}100%{transform:translateY(-52vh) scale(1);opacity:0}}
 
+/* ---------- pink letter on the snow: 3D envelope + unfolded paper (DOM, never recorded) ---------- */
+  #letter{
+    position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;
+    background:radial-gradient(62% 52% at 50% 44%,rgba(58,10,28,.32),rgba(2,4,10,.80));
+    opacity:0;transition:opacity .28s ease;
+  }
+  #letter.is-on{opacity:1}
+  #letter .paper{
+    position:relative;width:min(560px,92vw);max-height:78vh;overflow:auto;padding:26px 24px 20px;border-radius:16px;
+    background:linear-gradient(178deg,#fff7fa 0%,#ffe8f0 55%,#ffdbe7 100%);
+    box-shadow:0 26px 60px rgba(20,4,12,.58),inset 0 0 0 1px rgba(255,255,255,.85);
+    color:#7c3c56;font-family:"KaiTi","STKaiti","Kaiti SC","Songti SC",serif;
+    font-size:16px;line-height:2.05;letter-spacing:.02em;
+    transform-origin:50% 100%;transform:translateY(26px) rotateX(74deg) scale(.86);opacity:.12;
+    transition:transform .62s cubic-bezier(.22,.9,.24,1),opacity .42s ease;
+  }
+  #letter.is-on .paper{transform:none;opacity:1}
+  #letter .paper::-webkit-scrollbar{width:6px}
+  #letter .paper::-webkit-scrollbar-thumb{background:rgba(214,120,155,.45);border-radius:6px}
+  #letter h2{margin:0 0 16px;font-size:19px;font-weight:700;letter-spacing:.06em;color:#a74a70}
+  #letter h2::after{
+    content:"";display:block;margin-top:10px;height:1px;
+    background:linear-gradient(90deg,rgba(214,120,155,.55),rgba(214,120,155,0));
+  }
+  #letter p{margin:0 0 13px;text-align:justify;text-shadow:0 1px 0 rgba(255,255,255,.7)}
+  #letter .sign{margin-top:16px;text-align:right;color:#b3698a;letter-spacing:.08em}
+  #letter .act{display:flex;justify-content:center;margin-top:6px}
+  #letter .btn{
+    pointer-events:auto;min-height:42px;padding:0 26px;font-size:13px;letter-spacing:.22em;
+    color:#8a3c5c;border-color:rgba(198,110,148,.45);background:rgba(255,255,255,.6);
+  }
+  @media (max-width:520px){
+    #letter .paper{font-size:15px;line-height:1.95;padding:22px 18px 18px}
+    #letter h2{font-size:17px}
+  }
   #custom{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,4,10,.55)}
   .panel{
     width:min(380px,100%);max-height:100%;overflow:auto;padding:18px 20px;border-radius:18px;
@@ -371,6 +406,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <small>打开声音，效果更好</small>
 </div>
 
+<div id="letter" hidden>
+  <div class="paper">
+    <h2>柚子大王！见字如见面。</h2>
+    <p>我们是在 11 月 9 号的晚上认识的，嘿嘿其实当时我真没想到会有后面这么多事情。我只不过是想找人来聊聊天，因为我现实的朋友他们都不太理解我，你是第一个愿意听我讲完所有事情的人，很感谢你。</p>
+    <p>这是我们认识的第 27 天。这段日子，有开心也有难过，发生了很多事情，但我们依旧走了过来。我们也慢慢互相了解，说起小时候各种各样的趣事。还记得你以前写的日记，里面男主角好多呀，当时想想，你小时候一定很胆小，又见一个爱一个哈哈哈。</p>
+    <p>“与君初相识，犹如故人归”，我以前只当是句好听的话，直到遇见你，才觉得原来是这个意思。我们很默契，有时候我心里想的事情，你立马就能懂；我不开心的时候，你也会安静听我倾诉。和你相处总是自在安心，这在人海里其实很珍贵。</p>
+    <p>我很珍惜这份难得的同频。也希望不止这二十七天，往后的很长很长的日子里，我们都能是很要好的朋友。愿年年岁岁一同走过，慢慢相处，慢慢熟悉，把这份合拍留得久一些，再久一些。</p>
+    <p>愿你往后的日子轻松顺遂，常常有自己的小快乐。不管以后忙起来，还是偶尔有点烦心事，都可以随时来找我说说。我就在这里，听你讲那些细碎的日常。</p>
+    <p>很开心，二十七天前，和你相遇。也很期待，往后的很多天，都还能和你说说话。</p>
+    <div class="act"><button class="btn" id="btnLetterClose" type="button">合上</button></div>
+  </div>
+</div>
 <div id="wish" role="status"></div>
 
 <div id="boot">
@@ -3752,6 +3799,156 @@ async function applyEditor(event) {
 
 window.addEventListener('hashchange', () => { Object.assign(GIFT, readGift()); refreshGreeting(); });
 
+/* ---------- the pink letter lying on the snow, front left of the tree ---------- */
+function paintEnvelope(cv) {
+  const c = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const pad = 34, x = pad, y = pad, w = W - pad * 2, h = H - pad * 2, r = 26;
+  function rr(ctx, rx, ry, rw, rh, rad) {
+    ctx.beginPath();
+    ctx.moveTo(rx + rad, ry);
+    ctx.arcTo(rx + rw, ry, rx + rw, ry + rh, rad);
+    ctx.arcTo(rx + rw, ry + rh, rx, ry + rh, rad);
+    ctx.arcTo(rx, ry + rh, rx, ry, rad);
+    ctx.arcTo(rx, ry, rx + rw, ry, rad);
+    ctx.closePath();
+  }
+  c.clearRect(0, 0, W, H);
+
+  const glow = c.createRadialGradient(W / 2, H / 2, w * 0.18, W / 2, H / 2, W * 0.52);
+  glow.addColorStop(0, 'rgba(255,168,205,.36)');
+  glow.addColorStop(1, 'rgba(255,168,205,0)');
+  c.fillStyle = glow;
+  c.fillRect(0, 0, W, H);
+
+  const body = c.createLinearGradient(x, y, x + w * 0.25, y + h);
+  body.addColorStop(0, '#ffd3e2');
+  body.addColorStop(1, '#ff9dc0');
+  rr(c, x, y, w, h, r);
+  c.fillStyle = body;
+  c.fill();
+
+  c.save();
+  rr(c, x, y, w, h, r);
+  c.clip();
+  c.beginPath();
+  c.moveTo(x, y + h * 0.06);
+  c.lineTo(W / 2, y + h * 0.60);
+  c.lineTo(x + w, y + h * 0.06);
+  c.closePath();
+  const flap = c.createLinearGradient(0, y, 0, y + h * 0.62);
+  flap.addColorStop(0, '#ffb7d0');
+  flap.addColorStop(1, '#f887ad');
+  c.fillStyle = flap;
+  c.fill();
+  c.strokeStyle = 'rgba(176,66,110,.72)';
+  c.lineWidth = 5;
+  c.stroke();
+  c.restore();
+
+  rr(c, x, y, w, h, r);
+  c.strokeStyle = 'rgba(255,255,255,.85)';
+  c.lineWidth = 4;
+  c.stroke();
+
+  const hx = W / 2, hy = y + h * 0.60, s = 33;
+  c.beginPath();
+  c.moveTo(hx, hy + s * 0.66);
+  c.bezierCurveTo(hx - s * 1.28, hy - s * 0.26, hx - s * 0.56, hy - s * 1.06, hx, hy - s * 0.34);
+  c.bezierCurveTo(hx + s * 0.56, hy - s * 1.06, hx + s * 1.28, hy - s * 0.26, hx, hy + s * 0.66);
+  c.closePath();
+  const seal = c.createLinearGradient(hx - s, hy - s, hx + s, hy + s);
+  seal.addColorStop(0, '#ff86b3');
+  seal.addColorStop(1, '#df3f77');
+  c.fillStyle = seal;
+  c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.72)';
+  c.lineWidth = 2;
+  c.stroke();
+}
+
+const letterCanvasEl = document.createElement('canvas');
+letterCanvasEl.width = 640;
+letterCanvasEl.height = 440;
+paintEnvelope(letterCanvasEl);
+const letterTex = new THREE.CanvasTexture(letterCanvasEl);
+if ('colorSpace' in letterTex) letterTex.colorSpace = THREE.SRGBColorSpace;
+letterTex.anisotropy = 4;
+
+const letterGroup = new THREE.Group();
+letterGroup.position.set(-1.0, 0.125, 0.38);
+letterGroup.rotation.y = 0.46;
+function paintLetterGlow() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const c = cv.getContext('2d');
+  const g = c.createRadialGradient(64, 64, 3, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,140,190,.20)');
+  g.addColorStop(0.5, 'rgba(255,140,190,.06)');
+  g.addColorStop(1, 'rgba(255,140,190,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(cv);
+  if ('colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const letterGlow = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.72, 0.52),
+  new THREE.MeshBasicMaterial({
+    map: paintLetterGlow(), transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  })
+);
+letterGlow.position.set(0, 0.01, -0.012);
+letterGlow.renderOrder = 2;
+letterGroup.add(letterGlow);
+
+const letterMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.38, 0.26),
+  new THREE.MeshBasicMaterial({ map: letterTex, transparent: true, depthWrite: false })
+);
+letterMesh.rotation.x = -0.40;
+letterMesh.renderOrder = 3;
+letterGroup.add(letterMesh);
+scene.add(letterGroup);
+
+let letterBreath = 0;
+(function breatheLetter() {
+  letterBreath += 0.016;
+  const k = Math.sin(letterBreath * 1.5);
+  letterMesh.position.y = 0.004 + k * 0.0035;
+  letterMesh.material.opacity = 0.94 + 0.06 * k;
+  letterGroup.scale.setScalar(1 + 0.012 * k);
+  requestAnimationFrame(breatheLetter);
+})();
+
+const letterHitVec = new THREE.Vector3();
+function letterAt(u, v, reach) {
+  letterMesh.getWorldPosition(letterHitVec).project(camera);
+  if (letterHitVec.z > 1) return false;
+  const d = Math.hypot((letterHitVec.x * 0.5 + 0.5 - u) * VIEW.aspect, letterHitVec.y * 0.5 + 0.5 - v);
+  return d < reach;
+}
+
+const letterEl = document.getElementById('letter');
+let letterOpen = false;
+function openLetter() {
+  if (letterOpen || !letterEl) return;
+  letterOpen = true;
+  letterEl.hidden = false;
+  requestAnimationFrame(() => letterEl.classList.add('is-on'));
+  if (sound.ctx && sound.on) bell(sound.ctx.currentTime, 88, 0.34);
+}
+function closeLetter() {
+  if (!letterOpen) return;
+  letterOpen = false;
+  letterEl.classList.remove('is-on');
+  setTimeout(() => { letterEl.hidden = true; }, 300);
+}
+if (letterEl) {
+  document.getElementById('btnLetterClose').addEventListener('click', closeLetter);
+  letterEl.addEventListener('click', (e) => { if (e.target === letterEl) closeLetter(); });
+}
 /* ---------- taps on the picture: ornament wish, firework, or hide the buttons ---------- */
 const wishVec = new THREE.Vector3();
 function ornamentAt(u, v, reach) {
@@ -3816,6 +4013,7 @@ function handleTap(e) {
   if (exporting || !gate.hidden) return;
   const touch = e.pointerType === 'touch';
   const { u, v } = pointOnFrame(e);
+  if (letterAt(u, v, touch ? 0.085 : 0.062)) { openLetter(); return; }
   if (starAt(u, v, touch ? 0.075 : 0.06)) { showStarWish(e.clientX, e.clientY); return; }
   const hit = ornamentAt(u, v, touch ? 0.035 : 0.025);
   if (hit) showWish(hit, e.clientX, e.clientY);
@@ -3837,7 +4035,7 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse') return;
   const { u, v } = pointOnFrame(e);
-  canvas.style.cursor = (starAt(u, v, 0.06) || ornamentAt(u, v, 0.025)) ? 'pointer' : '';
+  canvas.style.cursor = (letterAt(u, v, 0.062) || starAt(u, v, 0.06) || ornamentAt(u, v, 0.025)) ? 'pointer' : '';
 });
 
 btnSound.addEventListener('click', () => setSound(!sound.on));
@@ -3850,6 +4048,7 @@ btnSource.addEventListener('click', () => setCode(!codeOn));
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (custom && !custom.hidden) { if (e.key === 'Escape') custom.hidden = true; return; }   // typing in the editor
+  if (letterOpen) { if (e.key === 'Escape') closeLetter(); return; }                        // the pink letter is open
   if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.key === 'Enter')) return;
   const k = e.key.toLowerCase();
   if (!gate.hidden) { if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); startShow(); } return; }
