@@ -990,8 +990,33 @@ const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderM
       p += dot(p, p + 45.32);
       return fract(p.x * p.y);
     }
+    /* a field of out-of-focus discs, one per cell, bright at the rim like a lens */
+    float discs(vec2 uv, float scale, float seed, float t){
+      vec2 p = uv * scale + vec2(seed, seed * 1.7) + vec2(sin(t * 0.05 + seed) * 0.30, t * 0.012);
+      vec2 cell = floor(p);
+      vec2 f = fract(p) - 0.5;
+      float h = hash21(cell + seed);
+      if (h < 0.55) return 0.0;
+      vec2 off = (vec2(hash21(cell + 3.1), hash21(cell + 7.7)) - 0.5) * 0.34;
+      float d = length(f - off) * 2.0;
+      float rr = 0.30 + 0.34 * hash21(cell + 11.3);
+      float body = smoothstep(rr, rr * 0.55, d);
+      float rim = smoothstep(rr, rr * 0.86, d) - smoothstep(rr * 0.86, rr * 0.62, d);
+      return (body * 0.55 + rim * 0.75) * (0.35 + 0.65 * hash21(cell + 5.5));
+    }
     void main(){
       vec3 c = texture2D(tBaked, vUv).rgb;
+      /* keep only the shape of the painted sky, then dye it plum: nearly monochrome,
+         so the aurora and the hills stop competing with the tree */
+      float luma = dot(c, vec3(0.299, 0.587, 0.114));
+      vec3 plumSky = vec3(0.30, 0.18, 0.42) * luma + vec3(0.055, 0.028, 0.085);
+      c = mix(c, plumSky, 0.82);
+      c *= 0.92;
+      /* bokeh lights hanging in the air above the snow */
+      float b = discs(vUv, 5.5, 1.0, uTime) * 0.055
+              + discs(vUv, 10.5, 4.0, uTime) * 0.036
+              + discs(vUv, 19.0, 9.0, uTime) * 0.024;
+      c += vec3(1.0, 0.92, 1.0) * b * smoothstep(0.03, 0.62, vUv.y);
       float g = hash21(vUv * uRes + fract(uTime) * 37.0);
       c += (g - 0.5) * 0.006;
       gl_FragColor = vec4(max(c, 0.0), 1.0);
@@ -1070,15 +1095,17 @@ function buildTree(count) {
 
     const tint = rnd();
     let r, g, b;
-    if (tint < 0.16) { r = 0.52; g = 0.70; b = 1.00; }
-    else if (tint < 0.24) { r = 1.00; g = 0.90; b = 0.80; }
-    else { r = 0.80; g = 0.87; b = 1.00; }
+    if (tint < 0.22) { r = 0.80; g = 0.72; b = 0.99; }      // lilac
+    else if (tint < 0.44) { r = 1.00; g = 0.82; b = 0.90; }  // blush
+    else if (tint < 0.60) { r = 1.00; g = 0.93; b = 0.78; }  // pale gold
+    else if (tint < 0.74) { r = 0.78; g = 0.88; b = 1.00; }  // powder blue
+    else { r = 1.00; g = 0.98; b = 0.94; }                   // cream
     col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
 
     const tip = isTip;
     const tierBoost = 0.30 + 1.15 * Math.pow(1 - local, 1.8);
     bright[i] = (tip ? 0.80 + 0.24 * rnd() : shell ? 0.55 + 0.38 * rnd() : 0.045 + 0.075 * rnd()) * tierBoost * (tip ? 1.0 : 0.92);
-    size[i] = (tip ? 5.6 + rnd() * 2.2 : shell ? 4.4 + rnd() * 3.0 : 1.8 + rnd() * 1.6);
+    size[i] = (tip ? 6.4 + rnd() * 2.4 : shell ? 5.2 + rnd() * 3.4 : 2.0 + rnd() * 1.8);
     seed[i] = rnd() * TAU * 4;
     threshold[i] = clamp01(h + (rnd() - 0.5) * 0.05);
     angleAttr[i] = angle;
@@ -1102,7 +1129,7 @@ function buildTree(count) {
       uProgress: PROGRESS,
       uPixelRatio: U.pixelRatio,
       uViewScale: U.viewScale,
-      uAlpha: { value: 0.40 },
+      uAlpha: { value: 0.30 },
       uCamDist: { value: CAM.distance },
     },
     vertexShader: /* glsl */`
@@ -1208,7 +1235,7 @@ const treeHaloMaterial = new THREE.ShaderMaterial({
       float d = length(c) * 2.0;
       float a = exp(-d * d * 2.0) * smoothstep(1.0, 0.2, d) * vAlpha;
       if (a < 0.002) discard;
-      gl_FragColor = vec4(vec3(0.55, 0.72, 1.0), a);
+      gl_FragColor = vec4(vec3(0.94, 0.80, 1.0), a);
     }
   `,
   transparent: true,
@@ -1220,6 +1247,268 @@ const treeHalo = new THREE.Points(tree.geometry, treeHaloMaterial);
 treeHalo.frustumCulled = false;
 treeHalo.renderOrder = 3;
 treeGroup.add(treeHalo);
+
+/* =====================================================================
+   WATERCOLOUR TIERS — soft dyed clouds, stacked wide and ragged, the way a
+   painted tree is built up: a cream core, blush and lilac dyed into the edges.
+   Drawn as billboarded puffs so the silhouette stays fluffy from any angle.
+   ===================================================================== */
+const cloudMap = (() => {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const rnd = mulberry32(4242);
+  for (let i = 0; i < 30; i++) {
+    const a = rnd() * TAU, rr = Math.pow(rnd(), 0.7) * 0.30 * S;
+    const cx = S / 2 + Math.cos(a) * rr, cy = S / 2 + Math.sin(a) * rr * 0.82;
+    const rad = (0.10 + rnd() * 0.20) * S;
+    const grad = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    grad.addColorStop(0, 'rgba(255,255,255,0.40)');
+    grad.addColorStop(0.55, 'rgba(255,255,255,0.15)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(cx, cy, rad, 0, TAU); g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+})();
+
+const CLOUD_COLORS = [
+  [0.62, 0.56, 0.52],   // cream
+  [0.86, 0.32, 0.52],   // blush
+  [0.44, 0.26, 0.82],   // lilac
+  [0.26, 0.50, 0.82],   // powder blue
+  [0.86, 0.58, 0.20],   // pale gold
+];
+
+function buildClouds() {
+  const tiers = 5;
+  const per = IS_MOBILE ? 54 : 86;
+  const count = tiers * per;
+  const rnd = mulberry32(CONFIG.seed + 991);
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const scat = new Float32Array(count * 3);
+  const size = new Float32Array(count);
+  const seed = new Float32Array(count);
+  const spin = new Float32Array(count);
+  const threshold = new Float32Array(count);
+  const bright = new Float32Array(count);
+
+  let i = 0;
+  for (let t = 0; t < tiers; t++) {
+    const base = (t + 0.62) / tiers;                       // 0 bottom … 1 top
+    const skirt = Math.pow(1 - base, 0.55);                // how wide this tier spills
+    for (let k = 0; k < per; k++, i++) {
+      const ang = (k / per) * TAU + t * 1.15 + (rnd() - 0.5) * 0.3;
+      const u = Math.pow(rnd(), 0.5);                      // even across the disc, a little dense at the rim
+      const h = base + (rnd() - 0.5) * 0.095 - 0.035 * u;
+      const rad = Math.max(0.015, (1 - h)) * skirt * TREE.R * 1.44 * u;
+      pos[i * 3] = Math.cos(ang) * rad;
+      pos[i * 3 + 1] = h * TREE.H - (0.075 + 0.075 * (1 - base)) * u * u;   // the rim droops
+      pos[i * 3 + 2] = Math.sin(ang) * rad;
+
+      const sl = 0.25 + rnd() * 0.8;
+      scat[i * 3] = Math.cos(ang) * sl;
+      scat[i * 3 + 1] = (rnd() - 0.35) * 0.5;
+      scat[i * 3 + 2] = Math.sin(ang) * sl;
+
+      const c = CLOUD_COLORS[Math.min(4, Math.floor(rnd() * 2.1 + t * 0.4))];
+      col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+
+      size[i] = (38 + rnd() * 30) * (0.80 + 0.34 * (1 - base));
+      seed[i] = rnd() * TAU * 3;
+      spin[i] = rnd() * TAU;
+      threshold[i] = clamp01(h + (rnd() - 0.5) * 0.05);
+      bright[i] = 0.50 + 0.30 * Math.pow(1 - base, 0.5);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aScatter', new THREE.BufferAttribute(scat, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+  geo.setAttribute('aSpin', new THREE.BufferAttribute(spin, 1));
+  geo.setAttribute('aThreshold', new THREE.BufferAttribute(threshold, 1));
+  geo.setAttribute('aBright', new THREE.BufferAttribute(bright, 1));
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: U.time,
+      uProgress: PROGRESS,
+      uPixelRatio: U.pixelRatio,
+      uViewScale: U.viewScale,
+      uAlpha: { value: 0.42 },
+      uMap: { value: cloudMap },
+    },
+    vertexShader: /* glsl */`
+      uniform float uTime, uProgress, uPixelRatio, uViewScale, uAlpha;
+      attribute vec3 aColor, aScatter;
+      attribute float aSize, aSeed, aSpin, aThreshold, aBright;
+      varying vec3 vColor;
+      varying float vAlpha, vSpin;
+      void main(){
+        float q = smoothstep(aThreshold * 0.88, aThreshold * 0.88 + 0.12, uProgress);
+        float gather = 1.0 - pow(1.0 - q, 3.0);
+        vec3 p = position + aScatter * (1.0 - gather);
+        float drift = 1.0 + 0.014 * sin(uTime * 0.55 + aSeed);
+        p.xz *= drift;
+        p.y += 0.008 * sin(uTime * 0.7 + aSeed * 1.7);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float dist = max(0.001, -mv.z);
+        gl_PointSize = aSize * uPixelRatio * uViewScale * (2.25 / dist) * mix(0.55, 1.0, q);
+        vAlpha = aBright * q * uAlpha;
+        vColor = aColor;
+        vSpin = aSpin;
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform sampler2D uMap;
+      varying vec3 vColor;
+      varying float vAlpha, vSpin;
+      void main(){
+        vec2 c = gl_PointCoord - 0.5;
+        float s = sin(vSpin), co = cos(vSpin);
+        c = mat2(co, -s, s, co) * c;
+        if (abs(c.x) > 0.5 || abs(c.y) > 0.5) discard;
+        float a = texture2D(uMap, c + 0.5).a * vAlpha;
+        if (a < 0.006) discard;
+        gl_FragColor = vec4(vColor, a);
+      }
+    `,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.renderOrder = 5;
+  return points;
+}
+
+const clouds = buildClouds();
+const cloudMaterial = clouds.material;
+treeGroup.add(clouds);
+
+/* =====================================================================
+   PAINTED TIERS — each branch layer is a single watercolour skirt: cream at
+   the core, blush and lilac bled outward, the lower edge torn into powder.
+   Three crossed planes per tier keep a little volume when the view swings.
+   ===================================================================== */
+const TIER_PAINT = [
+  [0.98, 0.94, 0.90],
+  [1.00, 0.80, 0.88],
+  [0.86, 0.76, 0.98],
+  [0.78, 0.88, 1.00],
+  [1.00, 0.92, 0.78],
+];
+
+function tierTexture() {
+  const W = 512, H = 240;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const rnd = mulberry32(31337);
+  const rgba = (p, a) => `rgba(${(p[0] * 255) | 0},${(p[1] * 255) | 0},${(p[2] * 255) | 0},${a})`;
+
+  /* the skirt: an eye-shaped wash, thick in the middle and tapering to both
+     ends, so the layer reads as a single sweep rather than a rectangle */
+  for (let i = 0; i < 210; i++) {
+    const x = W * (0.5 + (rnd() - 0.5) * 0.96);
+    const e = (x / W - 0.5) * 2;                       // -1 … 1
+    const top = H * (0.12 + 0.44 * e * e);
+    const bot = H * (0.72 - 0.26 * e * e);
+    if (bot - top < 4) continue;
+    const y = top + rnd() * (bot - top) * 0.92;
+    const rx = W * (0.035 + rnd() * 0.075) * (1 - 0.55 * e * e);
+    const ry = rx * (0.30 + rnd() * 0.40);
+    const p = TIER_PAINT[Math.min(4, Math.floor(rnd() * 2.2 + Math.abs(e) * 1.6))];
+    const grad = g.createRadialGradient(x, y, 0, x, y, rx);
+    const a = 0.16 + 0.18 * rnd();
+    grad.addColorStop(0, rgba(p, a));
+    grad.addColorStop(0.55, rgba(p, a * 0.5));
+    grad.addColorStop(1, rgba(p, 0));
+    g.fillStyle = grad;
+    g.save(); g.translate(x, y); g.scale(1, ry / rx);
+    g.beginPath(); g.arc(0, 0, rx, 0, TAU); g.fill(); g.restore();
+  }
+
+  /* a soft cream crown so the paint has a lit top */
+  const crown = g.createLinearGradient(0, 0, 0, H * 0.45);
+  crown.addColorStop(0, 'rgba(255,252,248,0.20)');
+  crown.addColorStop(1, 'rgba(255,252,248,0)');
+  g.fillStyle = crown;
+  g.fillRect(0, 0, W, H * 0.45);
+
+  /* powder falling off the hem */
+  for (let i = 0; i < 240; i++) {
+    const x = rnd() * W;
+    const e = (x / W - 0.5) * 2;
+    const y = H * (0.66 - 0.24 * e * e) + rnd() * H * 0.26;
+    if (y > H - 1) continue;
+    const r = 0.6 + rnd() * 2.2;
+    g.fillStyle = `rgba(255,${(244 + rnd() * 11) | 0},255,${0.06 + rnd() * 0.22})`;
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+
+  /* fade the paint out well before the quad edge, so no rectangle ever shows */
+  g.globalCompositeOperation = 'destination-in';
+  const mask = g.createRadialGradient(W / 2, H * 0.5, 0, W / 2, H * 0.5, W * 0.5);
+  mask.addColorStop(0, 'rgba(255,255,255,1)');
+  mask.addColorStop(0.48, 'rgba(255,255,255,0.98)');
+  mask.addColorStop(0.80, 'rgba(255,255,255,0.30)');
+  mask.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = mask;
+  g.save(); g.translate(W / 2, H * 0.5); g.scale(1, 0.78);
+  g.fillRect(-W / 2, -H / 2, W, H); g.restore();
+  g.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
+const paintedTiers = [];
+{
+  const tex = tierTexture();
+  const tiers = 6;
+  const rnd = mulberry32(CONFIG.seed + 5150);
+  for (let t = 0; t < tiers; t++) {
+    const base = (t + 0.72) / tiers;
+    const skirt = Math.pow(1 - base, 0.55);
+    const w = TREE.R * 2.62 * skirt;
+    const hgt = w * (240 / 512) * 1.26;
+    for (let k = 0; k < 2; k++) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        color: new THREE.Color(1, 1, 1),
+      });
+      mat.onBeforeRender = () => {
+        mat.opacity = (k === 0 ? 0.95 : 0.55) * smoothstep(0.10, 1.0, PROGRESS.value);
+      };
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, hgt), mat);
+      mesh.position.y = base * TREE.H - hgt * 0.20;
+      mesh.rotation.y = k * (Math.PI / 3) + rnd() * 0.2;
+      mesh.renderOrder = 6;
+      mesh.frustumCulled = false;
+      treeGroup.add(mesh);
+      paintedTiers.push(mesh);
+    }
+  }
+}
 
 /* =====================================================================
    SPIRAL BAND — five turns, thick and bright in front, thin behind
@@ -1350,7 +1639,7 @@ function buildStarMesh() {
 
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uColor: { value: new THREE.Color(CONFIG.colors.silver) },
+      uColor: { value: new THREE.Color('#f0cf8a') },
       uBright: { value: 1.0 },
     },
     vertexShader: /* glsl */`
@@ -1376,7 +1665,7 @@ function buildStarMesh() {
         vec3 h1 = normalize(v + l1);
         float spec = pow(clamp(dot(n, h1), 0.0, 1.0), 36.0);
         float fres = pow(1.0 - ndv, 2.0);
-        vec3 col = uColor * (0.20 + 0.55 * ndv) + vec3(1.0) * spec * 0.65 + uColor * fres * 0.45;
+        vec3 col = uColor * (0.46 + 0.62 * ndv) + vec3(1.0, 0.95, 0.84) * spec * 0.28 + uColor * fres * 0.30;
         gl_FragColor = vec4(col * uBright, 1.0);
       }
     `,
@@ -1420,7 +1709,7 @@ const starGlowMaterial = new THREE.ShaderMaterial({
       float s = (rays * 0.80 + core * 1.05) * pulse * uBurst;
       s *= 1.0 - smoothstep(0.72, 1.0, r);   // fade out before the quad edge
       if (s < 0.003) discard;
-      gl_FragColor = vec4(vec3(0.78, 0.90, 1.0), s * uOpacity);
+      gl_FragColor = vec4(vec3(1.0, 0.88, 0.70), s * uOpacity);
     }
   `,
   transparent: true,
@@ -1573,7 +1862,7 @@ treeGroup.add(ornamentGroup);
 const ornaments = [];
 {
   const rnd = mulberry32(CONFIG.seed + 77);
-  const palette = [CONFIG.colors.red, CONFIG.colors.gold, CONFIG.colors.green, CONFIG.colors.white];
+  const palette = ['#ffffff', '#fff4fb', '#f7ecff', '#ffffff', '#ffeef6'];
   let balls = 0;
   for (let i = 0; i < CONFIG.ornaments.count; i++) {
     const CYCLE = ['bauble', 'flake', 'bauble', 'bell', 'bauble', 'flake', 'bauble'];
