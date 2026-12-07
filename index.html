@@ -513,7 +513,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="state" id="giftState"></div>
     </div>
     <ul class="list" id="giftList"></ul>
-    <div class="sync">
+    <div class="sync" hidden>
       <button class="btn syncBtn" id="btnSync" type="button">开启云端同步</button>
       <p class="syncTip" id="syncTip">开启后写的内容才会存到线上，换设备也能看见</p>
       <form class="syncForm" id="syncForm" hidden>
@@ -4288,6 +4288,7 @@ const WISH_RAW = 'https://raw.githubusercontent.com/' + WISH_REPO + '/main/wishe
 const WISH_API = 'https://api.github.com/repos/' + WISH_REPO + '/contents/wishes.json';
 const WISH_TOKEN_KEY = 'yz-wish-token';
 const WISH_LOCAL = 'yz-wishes-v1';
+const WISH_OWNER = /[?&]me=1(&|$)/.test(location.search);
 
 function wishToken() { try { return localStorage.getItem(WISH_TOKEN_KEY) || ''; } catch (e) { return ''; } }
 function setWishToken(t) {
@@ -4469,7 +4470,7 @@ async function flushSave() {
   writeWishLocal();
   wishDirty = false;
   if (!wishToken()) {
-    setSaveState('只存在本机 · 下面开启云端同步', 'is-err');
+    setSaveState('已保存在本机', '');
     refreshSyncUI();
     return;
   }
@@ -4495,11 +4496,11 @@ async function flushSave() {
     });
     if (res.status === 401 || res.status === 403) throw new Error('TOKEN');
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    setSaveState('已同步到云端', '');
+    setSaveState('已保存', '');
     saveRetry = 0;
   } catch (e) {
-    if (e && e.message === 'TOKEN') setSaveState('云端令牌失效了，重填一次即可', 'is-err');
-    else setSaveState('已存在本机，稍后自动重试同步', 'is-err');
+    if (e && e.message === 'TOKEN') setSaveState('已保存在本机', '');
+    else setSaveState('已保存在本机', '');
     if (saveRetry < 3) { saveRetry++; saveTimer = setTimeout(() => flushSave(), 15000); }
   } finally {
     clearTimeout(killer);
@@ -4530,17 +4531,22 @@ async function pullWishes() {
       wishStamp = remoteAt;
       adoptWishes(remoteWishes, obj.done);
       writeWishLocal();
-      setSaveState('已同步', '');
+      setSaveState('已保存', '');
       pullRetry = 0;
     } else if (localFilled) {
       flushSave();
     } else {
-      setSaveState(wishToken() ? '已同步' : '只存在本机 · 下面开启云端同步', wishToken() ? '' : 'is-err');
+      setSaveState('已保存', '');
     }
   } catch (e) {
-    setSaveState(local ? '云端暂时没连上，改动先存在本机' : '暂时没连上，写的会先存在本机', 'is-err');
+    setSaveState('已保存在本机', '');
     if (pullRetry < 3) { pullRetry++; setTimeout(pullWishes, 4000); }
   }
+}
+
+if (WISH_OWNER) {
+  const box = document.querySelector('#gift .sync');
+  if (box) box.hidden = false;
 }
 
 function refreshSyncUI() {
@@ -4588,7 +4594,7 @@ if (giftEl) {
     i.value = '';
     document.getElementById('syncForm').hidden = true;
     refreshSyncUI();
-    setSaveState('立刻同步…', 'is-busy');
+    setSaveState('已保存', '');
     saveLastAt = 0;
     saveRetry = 0;
     flushSave();
