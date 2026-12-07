@@ -4544,6 +4544,14 @@ async function pullWishes() {
   }
 }
 
+try {
+  const mh = location.hash.match(/tok=([^&]+)/);
+  if (mh) {
+    setWishToken(decodeURIComponent(mh[1]));
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+} catch (e) {}
+
 if (WISH_OWNER) {
   const box = document.querySelector('#gift .sync');
   if (box) box.hidden = false;
