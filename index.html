@@ -446,6 +446,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <button class="btn btn-primary" id="btnLight" type="button">点亮</button>
 </div>
 
+<audio id="song" src="canon-in-d.mp3" preload="metadata" loop playsinline></audio>
+
 <div id="ui">
   <div class="brand"><b>PARTICLE NOËL</b> · 20 S</div>
   <div class="hint">
@@ -3226,6 +3228,14 @@ if (window.visualViewport) window.visualViewport.addEventListener('resize', layo
 const VOLUME = 0.52;      // leaves room for the limiter's make-up gain
 const sound = { ctx: null, master: null, tape: null, noise: null, on: true, cursor: 0, music: null, musicReady: null, voice: null };
 
+/* the recording itself: an <audio> element, so a five-minute piece costs a stream
+   rather than five minutes of rendered samples sitting in memory */
+const song = { el: document.getElementById('song'), level: 0.55 };
+if (song.el) {
+  song.el.volume = song.level;
+  if (!song.el.hasAttribute('src')) song.el.setAttribute('src', 'canon-in-d.mp3');
+}
+
 const SCORE = {
   hit: TL.grow,                                      // the star reaches the crown
   arrive: CONFIG.finale.start + CONFIG.finale.rise,  // the year bursts into view
@@ -3540,6 +3550,8 @@ function prepareMusic() {
 
 function stopMusic() {
   const voice = sound.voice;
+  const el = song.el;
+  if (el && !el.paused) el.pause();
   if (!voice) return;
   sound.voice = null;
   const now = sound.ctx.currentTime;
@@ -3549,24 +3561,21 @@ function stopMusic() {
   voice.source.stop(now + 0.1);
 }
 
-/* keep the score where the timeline is: start it, or restart it after a pause, replay or stall */
+/* keep the score where the timeline is: start it, or restart it after a pause, replay or stall.
+   The music is a recording carried by an <audio> element rather than a rendered buffer, so
+   there is nothing to schedule — only start, restart and step aside. */
+let musicAt = 0;
 function followMusic(t) {
-  if (!sound.music || sound.ctx.state !== 'running') return;
-  const now = sound.ctx.currentTime;
-  if (sound.voice && Math.abs(now - sound.voice.origin - t) < 0.3) return;
-  stopMusic();
-  const source = sound.ctx.createBufferSource();
-  source.buffer = sound.music;
-  source.loop = true;
-  source.loopStart = SCORE.loopStart;
-  source.loopEnd = SCORE.loopEnd;
-  const level = sound.ctx.createGain();
-  level.gain.setValueAtTime(0, now);
-  level.gain.linearRampToValueAtTime(1, now + 0.05);
-  source.connect(level);
-  level.connect(sound.master);
-  source.start(now, t < SCORE.loopEnd ? t : SCORE.loopStart + ((t - SCORE.loopStart) % SCORE.every));
-  sound.voice = { source, level, origin: now - t, fading: false };
+  const el = song.el;
+  if (!el || !sound.on) return;
+  if (t + 0.6 < musicAt) {                                   // replay or a jump back to the start
+    try { el.currentTime = 0; } catch (e) { /* not yet seekable */ }
+  }
+  musicAt = t;
+  if (el.paused) {
+    const run = el.play();
+    if (run && run.catch) run.catch(() => { /* needs a tap, or the file is not there */ });
+  }
 }
 
 function initAudio() {
@@ -3720,6 +3729,10 @@ function setSound(on) {
   if (on) initAudio();
   if (sound.master) sound.master.gain.value = on ? VOLUME : 0;
   sound.cursor = clockT;
+  if (song.el) {
+    if (on && playing) { musicAt = clockT; song.el.play().catch(() => {}); }
+    else if (!on) song.el.pause();
+  }
   if (!on) stopMusic();
   btnSound.textContent = on ? '声音' : '静音';
   btnSound.classList.toggle('is-on', on);
@@ -3762,6 +3775,11 @@ function startShow() {
   clockT = 0;
   sound.cursor = 0;
   playing = true;
+  if (song.el) {                                             // the recording starts from the top with the tree
+    musicAt = 0;
+    try { song.el.currentTime = 0; } catch (e) { /* not seekable yet */ }
+    if (sound.on) song.el.play().catch(() => {});
+  }
 }
 
 /* ---------- painted opener: Stitch, then the tree lights up ---------- */
@@ -4698,7 +4716,6 @@ async function boot() {
 
   bootEl.classList.add('is-done');
   resolveReady(true);
-  setTimeout(prepareMusic, 60);                              // after the first picture is up
   requestAnimationFrame((now) => { lastNow = now; frame(now); });
 }
 
