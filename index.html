@@ -3216,11 +3216,12 @@ window.addEventListener('orientationchange', layout);
 if (window.visualViewport) window.visualViewport.addEventListener('resize', layout);
 
 /* =====================================================================
-   SOUND — synthesised in the browser (no audio files). The score is an
-   orchestral arrangement of two public-domain carols: the "Carol of the
-   Bells" figure builds under the climbing star, and "Joy to the World"
-   breaks out as it lights the tree. It is rendered once into a buffer that
-   follows the timeline; chimes and fireworks are added live.
+   SOUND — synthesised in the browser (no audio files). The score is Pachelbel's
+   Canon in D, played as a quiet solo piano in the manner of a neoclassical
+   recording: the ground rises under the climbing star, the tune steps forward as
+   it reaches the crown, and the round repeats as the year breaks open. It is
+   rendered once into a buffer that follows the timeline; chimes and fireworks
+   are added live.
    ===================================================================== */
 const VOLUME = 0.52;      // leaves room for the limiter's make-up gain
 const sound = { ctx: null, master: null, tape: null, noise: null, on: true, cursor: 0, music: null, musicReady: null, voice: null };
@@ -3343,6 +3344,31 @@ function orchestra(ctx, from, until) {
       const high = ctx.createGain(); high.gain.value = 0.35; high.connect(g);
       osc('sine', hz(m + 12), at, at + 0.75, high);
     },
+    /* a hammered string: partials dying away at their own rates, a whisper of
+       hammer noise, panned where the keyboard would put it */
+    piano(m, at, length, gain, { pan = 0, damp = 1 } = {}) {
+      let dest = out;
+      if (ctx.createStereoPanner) {
+        const panner = ctx.createStereoPanner();
+        panner.pan.value = pan;
+        panner.connect(out); panner.connect(send);
+        dest = panner;
+      }
+      const decay = Math.min(4.8, Math.max(1.1, 4.4 - (m - 40) * 0.045)) * damp;
+      const f = hz(m);
+      for (const [ratio, level, share] of [[1, 1, 1], [2, 0.40, 0.58], [3, 0.14, 0.38], [4.02, 0.07, 0.26]]) {
+        const len = Math.max(0.06, decay * share);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.linearRampToValueAtTime(gain * level, at + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+        g.connect(dest);
+        osc('sine', f * ratio, at, at + len + 0.04, g, ratio === 1 ? 0 : 2.5);
+      }
+      if (gain > 0.15) {                                   // the felt hitting the string
+        rush(at, at + 0.06, filter('highpass', 2200, shape(at, gain * 0.05, 0.0015, 0.0015, 0.05, pan)));
+      }
+    },
     bell(m, at, gain, length = 2.4, pan = 0) {
       [[1, 1, 1], [2.76, 0.32, 0.55], [5.4, 0.12, 0.3]].forEach(([ratio, level, share]) => {
         osc('sine', hz(m) * ratio, at, at + length * share + 0.1, shape(at, gain * level, 0.006, 0.006, length * share, pan));
@@ -3384,7 +3410,7 @@ function orchestra(ctx, from, until) {
   };
 
   /* keep to this slice: 'times' lists which arguments are moments in the score */
-  for (const [name, times] of [['strings', [1]], ['brass', [1]], ['choir', [1]], ['pluck', [1]], ['bell', [1]],
+  for (const [name, times] of [['strings', [1]], ['brass', [1]], ['choir', [1]], ['pluck', [1]], ['piano', [1]], ['bell', [1]],
     ['timpani', [1]], ['impact', [0]], ['crash', [0]], ['swell', [0, 1]]]) {
     const play = kit[name];
     kit[name] = (...args) => {
@@ -3402,106 +3428,60 @@ function orchestra(ctx, from, until) {
   return kit;
 }
 
-/* notes are [midi, beat, beats]; chords are [from, to, notes, bass] */
-const D_MAJOR = [[62, 66, 69, 74], 38];
-const A_MAJOR = [[61, 64, 69, 73], 45];
-const G_MAJOR = [[59, 62, 67, 71], 43];
-const OPENING_TUNE = [[74, 0, 1], [73, 1, 0.75], [71, 1.75, 0.25], [69, 2, 1.5], [67, 3.5, 0.5], [66, 4, 1], [64, 5, 1],
-  [62, 6, 1.5], [69, 7.5, 0.5], [71, 8, 1.5], [71, 9.5, 0.5], [73, 10, 1.5], [73, 11.5, 0.5]];
-const OPENING_CHORDS = [[0, 2, D_MAJOR], [2, 4, D_MAJOR], [4, 5, D_MAJOR], [5, 6, A_MAJOR], [6, 7.5, D_MAJOR],
-  [7.5, 10, G_MAJOR], [10, 12, A_MAJOR]];
-const REFRAIN_TUNE = [[74, 0, 2.7],
-  [74, 3, 0.5], [74, 3.5, 0.5], [73, 4, 0.5], [71, 4.5, 0.5], [69, 5, 0.5], [69, 5.5, 0.75], [67, 6.25, 0.25], [66, 6.5, 0.5],
-  [74, 7, 0.5], [74, 7.5, 0.5], [73, 8, 0.5], [71, 8.5, 0.5], [69, 9, 0.5], [69, 9.5, 0.75], [67, 10.25, 0.25], [66, 10.5, 0.5],
-  [66, 11, 0.5], [66, 11.5, 0.5], [66, 12, 0.5], [66, 12.5, 0.5], [66, 13, 0.25], [67, 13.25, 0.25], [69, 13.5, 1.5],
-  [67, 15, 0.25], [66, 15.25, 0.25], [69, 15.5, 0.75], [67, 16.25, 0.25], [66, 16.5, 0.5], [64, 17, 1]];
-const REFRAIN_CHORDS = [[0, 3, D_MAJOR], [3, 5, D_MAJOR], [5, 7, D_MAJOR], [7, 9, D_MAJOR], [9, 11, D_MAJOR],
-  [11, 13.5, D_MAJOR], [13.5, 15.5, D_MAJOR], [15.5, 17, D_MAJOR], [17, 18, A_MAJOR]];
+/* Canon in D — Pachelbel's ground, played as a quiet solo piano in the manner of a
+   neoclassical recording. Eight chords make one round, and a round lasts exactly as
+   long as one pass of the finale, so the repeat can run forever without drifting. */
+const CANON = {
+  /* [bass, chord tones] — D, A, Bm, F#m, G, D, G, A */
+  ground: [
+    [38, [62, 66, 69]], [45, [61, 64, 69]], [47, [62, 66, 71]], [42, [61, 66, 69]],
+    [43, [62, 67, 71]], [38, [62, 66, 69]], [43, [62, 67, 71]], [45, [61, 64, 69]],
+  ],
+  /* the descending tune, two notes to a chord */
+  theme: [
+    [78, 76], [74, 73], [71, 69], [71, 73],
+    [74, 73], [71, 69], [67, 66], [67, 64],
+  ],
+};
 
 function scoreMusic(ctx, sliceStart, sliceEnd) {
   const o = orchestra(ctx, sliceStart, sliceEnd);
+  const BEAT = 0.875;                                     // one beat of the ground
 
-  /* tune in brass over two octaves, strings above */
-  const tune = (notes, from, beat, power) => {
-    for (const [m, at, beats] of notes) {
-      const when = from + at * beat, length = beats * beat * 0.92, p = power(at);
-      o.brass(m, when, length, 0.30 * p, { pan: -0.15 });
-      o.brass(m - 12, when, length, 0.21 * p, { pan: 0.2 });
-      o.strings(m + 12, when, length, 0.16 * p, { attack: 0.04, release: 0.3, bright: 5600, pan: 0.35 });
-    }
-  };
-  const chords = (list, from, beat, power) => {
-    for (const [a, b, [notes, bass]] of list) {
-      const when = from + a * beat, length = (b - a) * beat * 0.96, p = power(a);
-      notes.forEach((m, i) => {
-        o.strings(m - 12, when, length, 0.075 * p, { attack: 0.08, pan: (i - 1.5) * 0.3 });
-        if (i) o.choir(m, when, length, 0.17 * p, { attack: 0.14, pan: (i - 2) * 0.4 });
+  /* one round: the left hand breaks each chord into four eighths, the right hand
+     sings the tune above it; 'octave' lifts the tune, 'inner' fills under it */
+  const round = (from, beat, gainAt, { octave = 0, inner = 0, spread = 0, bars = 8 } = {}) => {
+    for (let i = 0; i < bars; i++) {
+      const [bass, chord] = CANON.ground[i];
+      const t = from + i * beat * 2, p = gainAt(i);
+      o.piano(bass, t, 0, 0.40 * p, { pan: -0.12, damp: 1.4 });
+      o.piano(bass + 12, t + beat * 0.5, 0, 0.19 * p, { pan: -0.18 });
+      o.piano(bass + 7, t + beat, 0, 0.23 * p, { pan: -0.09 });
+      o.piano(bass + 12, t + beat * 1.5, 0, 0.16 * p, { pan: -0.20 });
+      if (spread) o.piano(bass, t + beat, 0, 0.10 * p * spread, { pan: -0.30, damp: 1.7 });
+      CANON.theme[i].forEach((m, k) => {
+        const at = t + k * beat;
+        o.piano(m + octave, at, 0, (k ? 0.29 : 0.35) * p, { pan: 0.16 });
+        if (inner) o.piano(chord[k] - 12, at, 0, 0.11 * p * inner, { pan: 0.01, damp: 0.9 });
       });
-      o.brass(bass, when, length, 0.13 * p, { attack: 0.08 });
-      o.strings(bass, when, length, 0.10 * p, { attack: 0.06, bright: 700 });
-      o.timpani(bass, when, 0.17 * p);
     }
   };
 
-  /* 1 — one star: a low pedal and a distant bell */
-  const bar = (TL.grow - TL.intro) / 5, q = bar / 3;
-  o.strings(38, 0, TL.intro + bar * 2, 0.17, { attack: 0.9, release: 1.2, bright: 420 });
-  o.strings(45, 0, TL.intro + bar * 2, 0.09, { attack: 1.1, release: 1.2, bright: 560 });
-  o.strings(74, 0.15, TL.intro + bar, 0.030, { attack: 0.8, pan: -0.5 });
-  o.strings(81, 0.4, TL.intro + bar, 0.022, { attack: 0.9, pan: 0.5 });
-  o.bell(74, 0.05, 0.16, 3.2);
-  o.bell(86, 0.78, 0.07, 2.4, 0.4);
+  /* 1 — the tree grows: four chords, far off and unhurried, almost nothing yet */
+  round(0, BEAT, (i) => 0.22 + i * 0.05, { bars: 4 });
 
-  /* 2 — the climb: five bars of the bell figure, gathering weight */
-  const figure = [[77, 0], [76, 1], [77, 1.5], [74, 2]];
-  const climb = [[[50, 57, 62, 65], 38], [[50, 57, 62, 65], 38], [[46, 53, 58, 62], 46], [[43, 55, 58, 62], 43], [[45, 57, 61, 64], 45]];
-  climb.forEach(([notes, bass], b) => {
-    const from = TL.intro + b * bar;
-    for (const [m, beat] of figure) {
-      const when = from + beat * q;
-      o.pluck(m, when, 0.085 + b * 0.022, -0.2);
-      if (b >= 1) o.pluck(m + 12, when, 0.02 + b * 0.012, 0.4);
-      if (b >= 2) o.strings(m - 12, when, q * 0.7, 0.05 + b * 0.016, { attack: 0.03, release: 0.12, bright: 2200, pan: 0.25 });
-    }
-    if (b >= 1) notes.forEach((m, i) => o.strings(m, from, bar, 0.026 + b * 0.012, { attack: bar * 0.5, release: 0.35, pan: (i - 1.5) * 0.35 }));
-    if (b >= 2) notes.slice(1).forEach((m, i) => o.choir(m + 12, from, bar, 0.028 + (b - 2) * 0.022, { attack: bar * 0.6, release: 0.4, pan: (i - 1) * 0.45 }));
-    if (b >= 1) o.strings(bass - 12 < 33 ? bass : bass - 12, from, bar, 0.05 + b * 0.016, { attack: 0.15, release: 0.3, bright: 600 });
-    if (b === 2 || b === 3) { o.timpani(bass, from, 0.13 + b * 0.04); o.timpani(bass, from + 2 * q, 0.09 + b * 0.03); }
-  });
-  const lastBar = TL.intro + 4 * bar;
-  o.brass(57, lastBar - bar, bar * 2 - 0.06, 0.09, { attack: bar * 1.8, release: 0.1, pan: -0.3 });
-  o.brass(64, lastBar, bar - 0.06, 0.11, { attack: bar * 0.85, release: 0.1, pan: 0.3 });
-  o.roll(45, lastBar, TL.grow, 0.04, 0.26);
-  o.swell(TL.grow - 1.7, TL.grow, 0.17);
-  [57, 59, 61, 62, 64, 66, 67, 69, 71, 73, 74, 76, 78, 79, 81].forEach((m, i, run) => {
-    o.strings(m, TL.grow - bar + (i / run.length) * (bar - 0.03), bar / run.length, 0.035 + i * 0.004, { attack: 0.02, release: 0.12, bright: 4200 });
-  });
+  /* 2 — the star reaches the crown: the tune steps forward and quickens */
+  const push = (SCORE.arrive - SCORE.hit) / 16;
+  o.piano(38, SCORE.hit, 0, 0.34, { pan: -0.1, damp: 1.6 });
+  o.piano(50, SCORE.hit, 0, 0.19, { pan: -0.16, damp: 1.6 });
+  o.bell(86, SCORE.hit, 0.045, 2.6, 0.3);
+  round(SCORE.hit, push, (i) => 0.46 + i * 0.055, { spread: 0.6 });
 
-  /* 3 — the tree lights: the whole orchestra */
-  const beat = (SCORE.arrive - SCORE.hit) / 12;
-  o.impact(SCORE.hit, 0.40);
-  o.crash(SCORE.hit, 0.22);
-  o.bell(86, SCORE.hit, 0.12, 3);
-  o.bell(93, SCORE.hit + 0.09, 0.08, 2.6, 0.4);
-  tune(OPENING_TUNE, SCORE.hit, beat, () => 1);
-  chords(OPENING_CHORDS, SCORE.hit, beat, () => 1);
-  o.swell(SCORE.arrive - 1.6, SCORE.arrive, 0.15);
-  o.roll(45, SCORE.arrive - 1.0, SCORE.arrive, 0.03, 0.2);
-
-  /* 4 — two identical rounds, so the second can repeat for as long as the page stays open */
-  const pace = SCORE.every / 18;
-  for (let round = 0; round < 2; round++) {
-    const from = SCORE.arrive + round * SCORE.every;
-    const power = (at) => (at < 3 ? 1.08 : at < 11 ? 0.68 : 0.68 + 0.32 * (at - 11) / 7);
-    o.impact(from, 0.40);
-    o.crash(from, 0.22);
-    o.bell(86, from, 0.12, 3);
-    o.bell(90, from + 0.1, 0.08, 2.6, -0.4);
-    tune(REFRAIN_TUNE, from, pace, power);
-    chords(REFRAIN_CHORDS, from, pace, power);
-    o.swell(from + SCORE.every - 1.6, from + SCORE.every, 0.15);
-    o.roll(45, from + SCORE.every - 1.2, from + SCORE.every, 0.03, 0.2);
-  }
+  /* 3 — the year breaks open, then the round repeats for as long as the page is open */
+  o.crash(SCORE.arrive, 0.06);
+  o.bell(86, SCORE.arrive, 0.06, 3, 0.4);
+  round(SCORE.arrive, BEAT, (i) => 0.90 + 0.16 * (i / 7), { inner: 0.7 });
+  round(SCORE.arrive + SCORE.every, BEAT, (i) => 0.94 + 0.16 * (i / 7), { octave: 12, inner: 1 });
 }
 
 /* Render the score off line; resolves to null where Web Audio cannot. A single long graph
