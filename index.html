@@ -304,6 +304,65 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     #letter .paper{font-size:15px;line-height:1.95;padding:22px 18px 18px}
     #letter h2{font-size:17px}
   }
+  /* ---------- the gift box on the snow: 100 wish slots, saved to the cloud ---------- */
+  #gift{
+    position:fixed;inset:0;z-index:71;display:flex;align-items:center;justify-content:center;padding:14px;
+    background:radial-gradient(62% 52% at 50% 44%,rgba(64,12,26,.30),rgba(2,4,10,.80));
+    opacity:0;transition:opacity .26s ease;
+  }
+  #gift.is-on{opacity:1}
+  #gift .box{
+    position:relative;width:min(520px,92vw);max-height:80vh;display:flex;flex-direction:column;
+    padding:22px 20px 16px;border-radius:18px;
+    background:linear-gradient(178deg,#fff8f2 0%,#ffe9e6 58%,#ffdcd8 100%);
+    box-shadow:0 26px 60px rgba(24,4,10,.58),inset 0 0 0 1px rgba(255,255,255,.9);
+    color:#7d3f46;font-family:"KaiTi","STKaiti","Kaiti SC","Songti SC",serif;
+    transform-origin:50% 100%;transform:translateY(24px) rotateX(72deg) scale(.88);opacity:.14;
+    transition:transform .6s cubic-bezier(.22,.9,.24,1),opacity .4s ease;
+  }
+  #gift.is-on .box{transform:none;opacity:1}
+  #gift h2{margin:0;font-size:18px;font-weight:700;letter-spacing:.08em;color:#a4454f;display:flex;align-items:center;gap:8px}
+  #gift h2::before{content:"";width:9px;height:9px;border-radius:2px;background:linear-gradient(135deg,#f0777f,#c93a4a);transform:rotate(45deg)}
+  #gift .hint{margin:6px 0 10px;font-size:12.5px;line-height:1.7;color:#a9737a;letter-spacing:.02em}
+  #gift .bar{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px}
+  #gift .count{font-size:13px;letter-spacing:.06em;color:#b8545e}
+  #gift .count b{font-size:17px;font-weight:700;color:#c93a4a}
+  #gift .state{font-size:11.5px;color:#b99298;letter-spacing:.04em;transition:color .2s}
+  #gift .state.is-busy{color:#c98a3a}
+  #gift .state.is-err{color:#c2473f}
+  #gift .list{
+    flex:1;min-height:0;overflow:auto;padding:6px 4px 4px 0;margin:0;list-style:none;
+    counter-reset:wish;
+  }
+  #gift .list::-webkit-scrollbar{width:6px}
+  #gift .list::-webkit-scrollbar-thumb{background:rgba(206,120,130,.42);border-radius:6px}
+  #gift li{
+    display:flex;align-items:flex-start;gap:8px;padding:3px 6px 3px 4px;border-radius:9px;
+    transition:background .18s ease;
+  }
+  #gift li + li{border-top:1px solid rgba(206,150,150,.16)}
+  #gift li.is-filled{background:rgba(255,255,255,.66)}
+  #gift li:focus-within{background:rgba(255,255,255,.92);box-shadow:inset 0 0 0 1px rgba(214,120,130,.35)}
+  #gift li i{
+    flex:none;width:22px;text-align:right;font-style:normal;font-size:11px;line-height:26px;
+    color:rgba(178,120,126,.62);font-family:"Menlo","Consolas",monospace;
+  }
+  #gift li.is-filled i{color:#c96a74}
+  #gift li input{
+    flex:1;min-width:0;border:0;background:transparent;outline:none;padding:3px 0;
+    font:inherit;font-size:14.5px;line-height:1.55;color:#7d3f46;letter-spacing:.02em;
+  }
+  #gift li input::placeholder{color:rgba(180,140,142,.42);font-size:13px;letter-spacing:.06em}
+  #gift .act{display:flex;justify-content:center;margin-top:12px}
+  #gift .btn{
+    pointer-events:auto;min-height:40px;padding:0 30px;font-size:13px;letter-spacing:.22em;
+    color:#8a4048;border-color:rgba(200,120,126,.45);background:rgba(255,255,255,.65);
+  }
+  @media (max-width:520px){
+    #gift .box{padding:18px 14px 12px;max-height:84vh}
+    #gift h2{font-size:16px}
+    #gift li input{font-size:14px}
+  }
   #custom{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,4,10,.55)}
   .panel{
     width:min(380px,100%);max-height:100%;overflow:auto;padding:18px 20px;border-radius:18px;
@@ -418,6 +477,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <p>很庆幸人海相逢，愿我们保留温柔，岁岁年年，一直是最好的。</p>
 <div class="sign">2026年12月6日</div>
     <div class="act"><button class="btn" id="btnLetterClose" type="button">合上</button></div>
+  </div>
+</div>
+<div id="gift" hidden>
+  <div class="box">
+    <h2>愿望盒子</h2>
+    <p class="hint">一格一条，最多写 100 条。写下去就会自己留着，随时回来都能看见。</p>
+    <div class="bar">
+      <div class="count"><b id="giftCount">0</b> / 100</div>
+      <div class="state" id="giftState"></div>
+    </div>
+    <ul class="list" id="giftList"></ul>
+    <div class="act"><button class="btn" id="btnGiftClose" type="button">收好</button></div>
   </div>
 </div>
 <div id="wish" role="status"></div>
@@ -3961,6 +4032,358 @@ if (letterEl) {
   document.getElementById('btnLetterClose').addEventListener('click', closeLetter);
   letterEl.addEventListener('click', (e) => { if (e.target === letterEl) closeLetter(); });
 }
+/* ---------- the little gift box on the snow, front right of the tree ---------- */
+function paintGiftBox(cv) {
+  const c = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  c.clearRect(0, 0, W, H);
+
+  const glow = c.createRadialGradient(W / 2, H * 0.62, 20, W / 2, H * 0.62, W * 0.52);
+  glow.addColorStop(0, 'rgba(255,180,160,.20)');
+  glow.addColorStop(1, 'rgba(255,180,160,0)');
+  c.fillStyle = glow;
+  c.fillRect(0, 0, W, H);
+
+  const L = W * 0.17, R = W * 0.83, TOP = H * 0.40, BOT = H * 0.90;   // front face
+  const DX = W * 0.085, DY = -H * 0.115;                              // depth offset
+  const lidH = H * 0.075;
+
+  // right side face
+  c.beginPath();
+  c.moveTo(R, TOP); c.lineTo(R + DX, TOP + DY); c.lineTo(R + DX, BOT + DY); c.lineTo(R, BOT);
+  c.closePath();
+  const side = c.createLinearGradient(R, TOP, R + DX, BOT + DY);
+  side.addColorStop(0, '#b4555f');
+  side.addColorStop(1, '#8f3d47');
+  c.fillStyle = side;
+  c.fill();
+
+  // top face
+  c.beginPath();
+  c.moveTo(L, TOP); c.lineTo(L + DX, TOP + DY); c.lineTo(R + DX, TOP + DY); c.lineTo(R, TOP);
+  c.closePath();
+  const topFace = c.createLinearGradient(L, TOP + DY, R, TOP);
+  topFace.addColorStop(0, '#d3767c');
+  topFace.addColorStop(1, '#c05f68');
+  c.fillStyle = topFace;
+  c.fill();
+
+  // front face
+  const front = c.createLinearGradient(L, TOP, R, BOT);
+  front.addColorStop(0, '#cf6b70');
+  front.addColorStop(1, '#a94b55');
+  c.fillStyle = front;
+  c.fillRect(L, TOP, R - L, BOT - TOP);
+
+  // lid band on the front
+  c.fillStyle = 'rgba(255,226,224,.55)';
+  c.fillRect(L, TOP, R - L, lidH);
+  c.fillStyle = 'rgba(120,40,48,.18)';
+  c.fillRect(L, TOP + lidH, R - L, 2);
+
+  // ribbon on the front
+  const bw = (R - L) * 0.155, cx = (L + R) / 2;
+  c.fillStyle = 'rgba(255,236,214,.86)';
+  c.fillRect(cx - bw / 2, TOP, bw, BOT - TOP);
+  c.fillStyle = 'rgba(255,255,255,.35)';
+  c.fillRect(cx - bw / 2, TOP, bw * 0.34, BOT - TOP);
+
+  // ribbon across the top face
+  c.save();
+  c.beginPath();
+  c.moveTo(L, TOP); c.lineTo(L + DX, TOP + DY); c.lineTo(R + DX, TOP + DY); c.lineTo(R, TOP);
+  c.closePath();
+  c.clip();
+  c.strokeStyle = 'rgba(255,236,214,.9)';
+  c.lineWidth = bw;
+  c.beginPath();
+  c.moveTo(cx, TOP + 2); c.lineTo(cx + DX * 0.9, TOP + DY * 1.02);
+  c.stroke();
+  c.beginPath();
+  c.moveTo(L + 2, TOP); c.lineTo(L + DX * 1.02, TOP + DY);
+  c.stroke();
+  c.restore();
+
+  // bow
+  const bx = cx + DX * 0.45, by = TOP + DY * 1.05, s = W * 0.075;
+  c.fillStyle = 'rgba(255,232,210,.95)';
+  c.beginPath();
+  c.ellipse(bx - s * 0.95, by - s * 0.30, s * 0.78, s * 0.52, -0.42, 0, Math.PI * 2);
+  c.fill();
+  c.beginPath();
+  c.ellipse(bx + s * 0.95, by - s * 0.30, s * 0.78, s * 0.52, 0.42, 0, Math.PI * 2);
+  c.fill();
+  c.beginPath();
+  c.moveTo(bx, by);
+  c.quadraticCurveTo(bx - s * 0.30, by + s * 0.95, bx - s * 0.62, by + s * 1.15);
+  c.lineWidth = s * 0.22;
+  c.strokeStyle = 'rgba(255,232,210,.9)';
+  c.stroke();
+  c.beginPath();
+  c.moveTo(bx, by);
+  c.quadraticCurveTo(bx + s * 0.30, by + s * 0.95, bx + s * 0.62, by + s * 1.15);
+  c.stroke();
+  c.beginPath();
+  c.arc(bx, by, s * 0.30, 0, Math.PI * 2);
+  c.fillStyle = '#ffeede';
+  c.fill();
+
+  // soft rim
+  c.strokeStyle = 'rgba(255,240,235,.30)';
+  c.lineWidth = 2;
+  c.strokeRect(L + 1, TOP + 1, R - L - 2, BOT - TOP - 2);
+}
+
+const giftCanvasEl = document.createElement('canvas');
+giftCanvasEl.width = 560;
+giftCanvasEl.height = 480;
+paintGiftBox(giftCanvasEl);
+const giftTex = new THREE.CanvasTexture(giftCanvasEl);
+if ('colorSpace' in giftTex) giftTex.colorSpace = THREE.SRGBColorSpace;
+giftTex.anisotropy = 4;
+
+const giftGroup = new THREE.Group();
+const giftGlow = (function () {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const c = cv.getContext('2d');
+  const g = c.createRadialGradient(64, 64, 3, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,168,150,.14)');
+  g.addColorStop(0.5, 'rgba(255,168,150,.05)');
+  g.addColorStop(1, 'rgba(255,168,150,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(cv);
+  if ('colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.70, 0.56),
+    new THREE.MeshBasicMaterial({ map: t, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  m.position.set(0, 0.01, -0.012);
+  m.renderOrder = 2;
+  giftGroup.add(m);
+  return m;
+})();
+
+const giftMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.30, 0.26),
+  new THREE.MeshBasicMaterial({ map: giftTex, transparent: true, depthWrite: false })
+);
+giftMesh.rotation.x = -0.34;
+giftMesh.renderOrder = 3;
+giftGroup.add(giftMesh);
+scene.add(giftGroup);
+
+const GIFT_BASE = 0.72;
+let giftBreath = 0;
+let giftFade = 0;
+giftGroup.visible = false;
+(function breatheGift() {
+  giftBreath += 0.016;
+  const k = Math.sin(giftBreath * 1.5 + 1.9);
+  const target = clockT >= TL.grow + 1.6 ? 1 : 0;
+  giftFade += (target - giftFade) * 0.05;
+  if (giftFade < 0.004) giftFade = 0;
+  giftGroup.visible = giftFade > 0;
+  giftGroup.position.set(lerp(1.02, 0.46, VIEW.portrait), 0.115, lerp(0.36, 0.70, VIEW.portrait));
+  giftMesh.position.y = 0.004 + k * 0.0035;
+  giftMesh.material.opacity = (0.90 + 0.05 * k) * giftFade;
+  giftGlow.material.opacity = giftFade;
+  giftGroup.scale.setScalar((1 + 0.01 * k) * GIFT_BASE * lerp(1, 0.76, VIEW.portrait));
+  requestAnimationFrame(breatheGift);
+})();
+
+const giftHitVec = new THREE.Vector3();
+function giftAt(u, v, reach) {
+  if (giftFade < 0.35) return false;
+  giftMesh.getWorldPosition(giftHitVec).project(camera);
+  if (giftHitVec.z > 1) return false;
+  const d = Math.hypot((giftHitVec.x * 0.5 + 0.5 - u) * VIEW.aspect, giftHitVec.y * 0.5 + 0.5 - v);
+  return d < reach;
+}
+
+/* ---------- 100 wishes, kept on the reader's device and in the cloud ---------- */
+const WISH_SLOTS = 100;
+const WISH_ENDPOINT = 'https://api.restful-api.dev/objects/ff808181a2289a8e01a24f380bfa2137';
+const WISH_LOCAL = 'yz-wishes-v1';
+
+const giftEl = document.getElementById('gift');
+const giftListEl = document.getElementById('giftList');
+const giftCountEl = document.getElementById('giftCount');
+const giftStateEl = document.getElementById('giftState');
+
+let wishes = new Array(WISH_SLOTS).fill('');
+let wishStamp = 0;              // 本地这份是什么时候改的
+let wishInputs = [];
+let wishDirty = false;
+let saveTimer = 0;
+let saveInFlight = false;
+let giftOpen = false;
+
+function readWishLocal() {
+  try {
+    const raw = localStorage.getItem(WISH_LOCAL);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    if (!o || !Array.isArray(o.wishes)) return null;
+    return o;
+  } catch (e) { return null; }
+}
+function writeWishLocal() {
+  try {
+    localStorage.setItem(WISH_LOCAL, JSON.stringify({ wishes, updatedAt: wishStamp }));
+  } catch (e) {}
+}
+
+function adoptWishes(list) {
+  wishes = new Array(WISH_SLOTS).fill('');
+  if (Array.isArray(list)) {
+    for (let i = 0; i < WISH_SLOTS && i < list.length; i++) {
+      wishes[i] = typeof list[i] === 'string' ? list[i].slice(0, 60) : '';
+    }
+  }
+  paintWishes();
+}
+
+function filledCount() {
+  let n = 0;
+  for (let i = 0; i < wishes.length; i++) if (wishes[i] && wishes[i].trim()) n++;
+  return n;
+}
+
+function paintWishes() {
+  for (let i = 0; i < WISH_SLOTS; i++) {
+    const li = giftListEl.children[i];
+    if (!li) continue;
+    const v = wishes[i] || '';
+    if (wishInputs[i].value !== v) wishInputs[i].value = v;
+    li.classList.toggle('is-filled', !!v.trim());
+  }
+  if (giftCountEl) giftCountEl.textContent = String(filledCount());
+}
+
+function setSaveState(text, kind) {
+  if (!giftStateEl) return;
+  giftStateEl.textContent = text;
+  giftStateEl.className = 'state' + (kind ? ' ' + kind : '');
+}
+
+function buildWishList() {
+  if (!giftListEl) return;
+  const frag = document.createDocumentFragment();
+  wishInputs = [];
+  for (let i = 0; i < WISH_SLOTS; i++) {
+    const li = document.createElement('li');
+    const no = document.createElement('i');
+    no.textContent = String(i + 1).padStart(2, '0');
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.maxLength = 60;
+    inp.autocomplete = 'off';
+    inp.spellcheck = false;
+    inp.placeholder = i === 0 ? '写下第一个愿望…' : '还可以写一条';
+    inp.setAttribute('aria-label', '第 ' + (i + 1) + ' 条愿望');
+    li.appendChild(no);
+    li.appendChild(inp);
+    frag.appendChild(li);
+    wishInputs.push(inp);
+    const idx = i;
+    inp.addEventListener('input', () => {
+      wishes[idx] = inp.value.slice(0, 60);
+      li.classList.toggle('is-filled', !!inp.value.trim());
+      if (giftCountEl) giftCountEl.textContent = String(filledCount());
+      wishDirty = true;
+      queueSave();
+    });
+    inp.addEventListener('blur', () => { if (wishDirty) flushSave(); });
+    inp.addEventListener('compositionend', () => { wishDirty = true; queueSave(); });
+    inp.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const next = wishInputs[Math.min(idx + 1, WISH_SLOTS - 1)];
+      if (next) next.focus();
+    });
+  }
+  giftListEl.appendChild(frag);
+  paintWishes();
+}
+
+function queueSave() {
+  clearTimeout(saveTimer);
+  setSaveState('保存中…', 'is-busy');
+  saveTimer = setTimeout(flushSave, 850);
+}
+
+async function flushSave() {
+  clearTimeout(saveTimer);
+  if (saveInFlight) return;
+  wishStamp = Date.now();
+  writeWishLocal();
+  wishDirty = false;
+  saveInFlight = true;
+  try {
+    const res = await fetch(WISH_ENDPOINT, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'yz-wishes', data: { wishes, updatedAt: new Date(wishStamp).toISOString() } }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    setSaveState('已自动保存', '');
+  } catch (e) {
+    setSaveState('已存在本机，网络恢复后会自动补上', 'is-err');
+  } finally {
+    saveInFlight = false;
+  }
+}
+
+async function pullWishes() {
+  const local = readWishLocal();
+  if (local) { wishes = local.wishes.slice(0, WISH_SLOTS); wishStamp = local.updatedAt || 0; }
+  buildWishList();
+  if (local) paintWishes();
+  try {
+    const res = await fetch(WISH_ENDPOINT, { signal: AbortSignal.timeout(12000), cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const obj = await res.json();
+    const remoteWishes = obj && obj.data && obj.data.wishes;
+    const remoteAt = Date.parse((obj && obj.data && obj.data.updatedAt) || '') || 0;
+    if (Array.isArray(remoteWishes) && remoteAt > wishStamp) {
+      wishStamp = remoteAt;
+      adoptWishes(remoteWishes);
+      writeWishLocal();
+      setSaveState('已同步', '');
+    } else if (local && wishStamp > remoteAt) {
+      flushSave();
+    } else {
+      setSaveState('已自动保存', '');
+    }
+  } catch (e) {
+    setSaveState(local ? '离线浏览，改动会先存在本机' : '暂时没连上，写的会先存在本机', 'is-err');
+  }
+}
+
+function openGift() {
+  if (giftOpen || !giftEl) return;
+  giftOpen = true;
+  giftEl.hidden = false;
+  requestAnimationFrame(() => giftEl.classList.add('is-on'));
+  if (sound.ctx && sound.on) bell(sound.ctx.currentTime, 84, 0.34);
+}
+function closeGift() {
+  if (!giftOpen) return;
+  if (wishDirty) flushSave();
+  giftOpen = false;
+  giftEl.classList.remove('is-on');
+  setTimeout(() => { giftEl.hidden = true; }, 280);
+}
+if (giftEl) {
+  document.getElementById('btnGiftClose').addEventListener('click', closeGift);
+  giftEl.addEventListener('click', (e) => { if (e.target === giftEl) closeGift(); });
+  window.addEventListener('pagehide', () => { if (wishDirty) flushSave(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && wishDirty) flushSave(); });
+}
+pullWishes();
 /* ---------- taps on the picture: ornament wish, firework, or hide the buttons ---------- */
 const wishVec = new THREE.Vector3();
 function ornamentAt(u, v, reach) {
@@ -4025,6 +4448,7 @@ function handleTap(e) {
   if (exporting || !gate.hidden) return;
   const touch = e.pointerType === 'touch';
   const { u, v } = pointOnFrame(e);
+  if (giftAt(u, v, touch ? 0.075 : 0.055)) { openGift(); return; }
   if (letterAt(u, v, touch ? 0.068 : 0.05)) { openLetter(); return; }
   if (starAt(u, v, touch ? 0.075 : 0.06)) { showStarWish(e.clientX, e.clientY); return; }
   const hit = ornamentAt(u, v, touch ? 0.035 : 0.025);
@@ -4047,7 +4471,7 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse') return;
   const { u, v } = pointOnFrame(e);
-  canvas.style.cursor = (letterAt(u, v, 0.05) || starAt(u, v, 0.06) || ornamentAt(u, v, 0.025)) ? 'pointer' : '';
+  canvas.style.cursor = (giftAt(u, v, 0.055) || letterAt(u, v, 0.05) || starAt(u, v, 0.06) || ornamentAt(u, v, 0.025)) ? 'pointer' : '';
 });
 
 btnSound.addEventListener('click', () => setSound(!sound.on));
@@ -4061,6 +4485,7 @@ window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (custom && !custom.hidden) { if (e.key === 'Escape') custom.hidden = true; return; }   // typing in the editor
   if (letterOpen) { if (e.key === 'Escape') closeLetter(); return; }                        // the pink letter is open
+  if (giftOpen) { if (e.key === 'Escape') closeGift(); return; }                            // the wish box is open
   if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.key === 'Enter')) return;
   const k = e.key.toLowerCase();
   if (!gate.hidden) { if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); startShow(); } return; }
