@@ -4029,15 +4029,21 @@ function letterAt(u, v, reach) {
 
 const letterEl = document.getElementById('letter');
 let letterOpen = false;
+let letterGuard = 0;                   // 刚打开时挡掉同一次触摸带出来的 click
 function openLetter() {
   if (letterOpen || !letterEl) return;
   letterOpen = true;
+  letterGuard = performance.now();
   letterEl.hidden = false;
   requestAnimationFrame(() => letterEl.classList.add('is-on'));
   if (sound.ctx && sound.on) bell(sound.ctx.currentTime, 88, 0.34);
+  const ghost = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+  document.addEventListener('click', ghost, true);
+  setTimeout(() => document.removeEventListener('click', ghost, true), 560);
 }
 function closeLetter() {
   if (!letterOpen) return;
+  if (performance.now() - letterGuard < 700) return;   // 打开它的那一下不算关闭
   letterOpen = false;
   letterEl.classList.remove('is-on');
   setTimeout(() => { letterEl.hidden = true; }, 300);
