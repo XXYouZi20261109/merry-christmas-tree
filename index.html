@@ -369,7 +369,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     box-shadow:0 0 10px rgba(232,180,99,.5);
   }
   #gift li.is-done input{color:rgba(146,102,106,.55);text-decoration:line-through;text-decoration-color:rgba(200,140,146,.5)}
-  #gift .act{display:flex;justify-content:center;margin-top:12px}
+  #gift .sync{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:10px}
+  #gift .syncBtn{min-height:32px;padding:0 16px;font-size:11.5px;letter-spacing:.12em;color:#a06a72;border-color:rgba(200,150,150,.4);background:rgba(255,255,255,.5)}
+  #gift .syncBtn.is-on{color:#8a6a3a;border-color:rgba(186,132,58,.5);background:rgba(255,244,228,.7)}
+  #gift .syncTip{margin:0;font-size:10.5px;line-height:1.6;color:#bb9498;letter-spacing:.02em;text-align:center}
+  #gift .syncForm{display:flex;gap:6px;width:100%;margin-top:4px}
+  #gift .syncForm input{flex:1;min-width:0;height:32px;border-radius:9px;border:1px solid rgba(200,150,150,.45);background:rgba(255,255,255,.8);padding:0 10px;font:inherit;font-size:12px;color:#7d3f46;outline:none}
+  #gift .syncForm .btn{min-height:32px;padding:0 14px;font-size:12px;letter-spacing:.1em}
+  #gift .act{display:flex;justify-content:center;margin-top:10px}
   #gift .btn{
     pointer-events:auto;min-height:40px;padding:0 30px;font-size:13px;letter-spacing:.22em;
     color:#8a4048;border-color:rgba(200,120,126,.45);background:rgba(255,255,255,.65);
@@ -506,6 +513,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="state" id="giftState"></div>
     </div>
     <ul class="list" id="giftList"></ul>
+    <div class="sync">
+      <button class="btn syncBtn" id="btnSync" type="button">开启云端同步</button>
+      <p class="syncTip" id="syncTip">开启后写的内容才会存到线上，换设备也能看见</p>
+      <form class="syncForm" id="syncForm" hidden>
+        <input id="syncInput" type="password" placeholder="粘贴 GitHub 令牌" autocomplete="off" spellcheck="false" />
+        <button class="btn" type="submit">保存</button>
+      </form>
+    </div>
     <div class="act"><button class="btn" id="btnGiftClose" type="button">收好</button></div>
   </div>
 </div>
@@ -4268,8 +4283,32 @@ function giftAt(u, v, reach) {
 
 /* ---------- 100 wishes, kept on the reader's device and in the cloud ---------- */
 const WISH_SLOTS = 100;
-const WISH_ENDPOINT = 'https://api.restful-api.dev/objects/ff808181a2289a8e01a24f380bfa2137';
+const WISH_REPO = 'XXYouZi20261109/yz-wishes';
+const WISH_RAW = 'https://raw.githubusercontent.com/' + WISH_REPO + '/main/wishes.json';
+const WISH_API = 'https://api.github.com/repos/' + WISH_REPO + '/contents/wishes.json';
+const WISH_TOKEN_KEY = 'yz-wish-token';
 const WISH_LOCAL = 'yz-wishes-v1';
+
+function wishToken() { try { return localStorage.getItem(WISH_TOKEN_KEY) || ''; } catch (e) { return ''; } }
+function setWishToken(t) {
+  try { if (t) localStorage.setItem(WISH_TOKEN_KEY, t); else localStorage.removeItem(WISH_TOKEN_KEY); } catch (e) {}
+}
+function b64enc(s) {
+  const bytes = new TextEncoder().encode(s);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+function b64dec(s) {
+  const bin = atob(String(s).replace(/\s/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+function authHead(extra) {
+  const t = wishToken();
+  return Object.assign({ Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json' }, extra || {});
+}
 
 const giftEl = document.getElementById('gift');
 const giftListEl = document.getElementById('giftList');
@@ -4286,6 +4325,7 @@ let saveInFlight = false;
 let saveInFlightAt = 0;
 let saveLastAt = 0;
 let saveRetry = 0;
+let pullRetry = 0;
 let giftOpen = false;
 
 function readWishLocal() {
@@ -4422,33 +4462,49 @@ function queueSave() {
 
 async function flushSave() {
   clearTimeout(saveTimer);
-  const gap = 6000 - (performance.now() - saveLastAt);
+  const gap = 5000 - (performance.now() - saveLastAt);
   if (gap > 0) { saveTimer = setTimeout(() => flushSave(), gap); return; }
   if (saveInFlight && performance.now() - saveInFlightAt < 15000) return;
   wishStamp = Date.now();
   writeWishLocal();
   wishDirty = false;
+  if (!wishToken()) {
+    setSaveState('只存在本机 · 下面开启云端同步', 'is-err');
+    refreshSyncUI();
+    return;
+  }
   saveInFlight = true;
   saveLastAt = performance.now();
   saveInFlightAt = performance.now();
   const ac = new AbortController();
-  const killer = setTimeout(() => ac.abort(), 12000);
+  const killer = setTimeout(() => ac.abort(), 20000);
   try {
-    const res = await fetch(WISH_ENDPOINT, {
+    const payload = JSON.stringify({ wishes, done: wishDone, updatedAt: new Date(wishStamp).toISOString() });
+    let sha = '';
+    try {
+      const g = await fetch(WISH_API + '?t=' + Date.now(), { headers: authHead(), cache: 'no-store', signal: ac.signal });
+      if (g.ok) { const gj = await g.json(); sha = gj.sha || ''; }
+    } catch (e) {}
+    const body = { message: 'update wishes ' + new Date(wishStamp).toISOString(), content: b64enc(payload), branch: 'main' };
+    if (sha) body.sha = sha;
+    const res = await fetch(WISH_API, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'yz-wishes', data: { wishes, done: wishDone, updatedAt: new Date(wishStamp).toISOString() } }),
+      headers: authHead({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body),
       signal: ac.signal,
     });
+    if (res.status === 401 || res.status === 403) throw new Error('TOKEN');
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    setSaveState('已自动保存', '');
+    setSaveState('已同步到云端', '');
     saveRetry = 0;
   } catch (e) {
-    setSaveState('已存在本机，网络恢复后会自动补上', 'is-err');
-    if (saveRetry < 2) { saveRetry++; saveTimer = setTimeout(() => flushSave(), 20000); }
+    if (e && e.message === 'TOKEN') setSaveState('云端令牌失效了，重填一次即可', 'is-err');
+    else setSaveState('已存在本机，稍后自动重试同步', 'is-err');
+    if (saveRetry < 3) { saveRetry++; saveTimer = setTimeout(() => flushSave(), 15000); }
   } finally {
     clearTimeout(killer);
     saveInFlight = false;
+    refreshSyncUI();
   }
 }
 
@@ -4461,25 +4517,40 @@ async function pullWishes() {
   }
   buildWishList();
   if (local) paintWishes();
+  refreshSyncUI();
   try {
-    const res = await fetch(WISH_ENDPOINT, { signal: AbortSignal.timeout(12000), cache: 'no-store' });
+    const res = await fetch(WISH_RAW + '?t=' + Date.now(), { signal: AbortSignal.timeout(12000), cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const obj = await res.json();
-    const remoteWishes = obj && obj.data && obj.data.wishes;
-    const remoteAt = Date.parse((obj && obj.data && obj.data.updatedAt) || '') || 0;
-    if (Array.isArray(remoteWishes) && remoteAt > wishStamp) {
+    const remoteWishes = obj && obj.wishes;
+    const remoteAt = Date.parse((obj && obj.updatedAt) || '') || 0;
+    const remoteFilled = Array.isArray(remoteWishes) && remoteWishes.some((w) => w && String(w).trim());
+    const localFilled = wishes.some((w) => w && w.trim());
+    if (Array.isArray(remoteWishes) && remoteAt > wishStamp && (remoteFilled || !localFilled)) {
       wishStamp = remoteAt;
-      adoptWishes(remoteWishes, obj.data.done);
+      adoptWishes(remoteWishes, obj.done);
       writeWishLocal();
       setSaveState('已同步', '');
-    } else if (local && wishStamp > remoteAt) {
+      pullRetry = 0;
+    } else if (localFilled) {
       flushSave();
     } else {
-      setSaveState('已自动保存', '');
+      setSaveState(wishToken() ? '已同步' : '只存在本机 · 下面开启云端同步', wishToken() ? '' : 'is-err');
     }
   } catch (e) {
-    setSaveState(local ? '离线浏览，改动会先存在本机' : '暂时没连上，写的会先存在本机', 'is-err');
+    setSaveState(local ? '云端暂时没连上，改动先存在本机' : '暂时没连上，写的会先存在本机', 'is-err');
+    if (pullRetry < 3) { pullRetry++; setTimeout(pullWishes, 4000); }
   }
+}
+
+function refreshSyncUI() {
+  const btn = document.getElementById('btnSync');
+  const tip = document.getElementById('syncTip');
+  if (!btn) return;
+  const on = !!wishToken();
+  btn.textContent = on ? '云端同步已开启 ✓' : '开启云端同步';
+  btn.classList.toggle('is-on', on);
+  if (tip) tip.textContent = on ? '换任何设备打开，粘一次同样的令牌就能看到这些愿望' : '开启后写的内容才会存到线上，换设备也能看见';
 }
 
 let giftGuard = 0;                     // 刚打开时挡掉同一次触摸带出来的 click
@@ -4502,6 +4573,26 @@ function closeGift() {
   setTimeout(() => { giftEl.hidden = true; }, 280);
 }
 if (giftEl) {
+  document.getElementById('btnSync').addEventListener('click', () => {
+    const f = document.getElementById('syncForm');
+    const i = document.getElementById('syncInput');
+    if (f.hidden) { f.hidden = false; i.value = ''; i.focus(); }
+    else { f.hidden = true; }
+  });
+  document.getElementById('syncForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const i = document.getElementById('syncInput');
+    const v = (i.value || '').trim();
+    if (!v) return;
+    setWishToken(v);
+    i.value = '';
+    document.getElementById('syncForm').hidden = true;
+    refreshSyncUI();
+    setSaveState('立刻同步…', 'is-busy');
+    saveLastAt = 0;
+    saveRetry = 0;
+    flushSave();
+  });
   document.getElementById('btnGiftClose').addEventListener('click', closeGift);
   giftEl.addEventListener('click', (e) => {
     if (e.target !== giftEl) return;
