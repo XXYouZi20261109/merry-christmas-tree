@@ -4208,15 +4208,19 @@ const GIFT_LIFT = 0.46;
 let giftBreath = 0;
 let giftFade = 0;
 let giftClock = 0;
+let giftLast = performance.now();
 giftGroup.visible = false;
 (function breatheGift() {
-  giftBreath += 0.016;
+  const giftNow = performance.now();
+  const giftDt = Math.min(0.06, (giftNow - giftLast) / 1000);
+  giftLast = giftNow;
+  giftBreath += giftDt;
   const k = Math.sin(giftBreath * 1.5 + 1.9);
   const target = clockT >= TL.grow + 1.6 ? 1 : 0;
   giftFade += (target - giftFade) * 0.05;
   if (giftFade < 0.004) giftFade = 0;
   giftGroup.visible = giftFade > 0;
-  if (giftFade > 0.02) giftClock += 0.016; else giftClock = 0;
+  if (giftFade > 0.02) giftClock += giftDt; else giftClock = 0;
 
   /* 从右边慢慢走过来，停在树的正前方 */
   const raw = Math.min(1, Math.max(0, (giftClock - 0.15) / 3.1));
@@ -4273,6 +4277,9 @@ let wishInputs = [];
 let wishDirty = false;
 let saveTimer = 0;
 let saveInFlight = false;
+let saveInFlightAt = 0;
+let saveLastAt = 0;
+let saveRetry = 0;
 let giftOpen = false;
 
 function readWishLocal() {
@@ -4404,28 +4411,37 @@ function buildWishList() {
 function queueSave() {
   clearTimeout(saveTimer);
   setSaveState('保存中…', 'is-busy');
-  saveTimer = setTimeout(flushSave, 850);
+  saveTimer = setTimeout(() => flushSave(), 2200);
 }
 
 async function flushSave() {
   clearTimeout(saveTimer);
-  if (saveInFlight) return;
+  const gap = 6000 - (performance.now() - saveLastAt);
+  if (gap > 0) { saveTimer = setTimeout(() => flushSave(), gap); return; }
+  if (saveInFlight && performance.now() - saveInFlightAt < 15000) return;
   wishStamp = Date.now();
   writeWishLocal();
   wishDirty = false;
   saveInFlight = true;
+  saveLastAt = performance.now();
+  saveInFlightAt = performance.now();
+  const ac = new AbortController();
+  const killer = setTimeout(() => ac.abort(), 12000);
   try {
     const res = await fetch(WISH_ENDPOINT, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: 'yz-wishes', data: { wishes, done: wishDone, updatedAt: new Date(wishStamp).toISOString() } }),
-      signal: AbortSignal.timeout(12000),
+      signal: ac.signal,
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     setSaveState('已自动保存', '');
+    saveRetry = 0;
   } catch (e) {
     setSaveState('已存在本机，网络恢复后会自动补上', 'is-err');
+    if (saveRetry < 2) { saveRetry++; saveTimer = setTimeout(() => flushSave(), 20000); }
   } finally {
+    clearTimeout(killer);
     saveInFlight = false;
   }
 }
@@ -4468,6 +4484,9 @@ function openGift() {
   giftEl.hidden = false;
   requestAnimationFrame(() => giftEl.classList.add('is-on'));
   if (sound.ctx && sound.on) bell(sound.ctx.currentTime, 84, 0.34);
+  const ghost = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+  document.addEventListener('click', ghost, true);
+  setTimeout(() => document.removeEventListener('click', ghost, true), 560);
 }
 function closeGift() {
   if (!giftOpen) return;
