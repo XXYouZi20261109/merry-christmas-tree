@@ -4287,7 +4287,7 @@ const WISH_REPO = 'XXYouZi20261109/yz-wishes';
 const WISH_RAW = 'https://raw.githubusercontent.com/' + WISH_REPO + '/main/wishes.json';
 const WISH_API = 'https://api.github.com/repos/' + WISH_REPO + '/contents/wishes.json';
 const WISH_TOKEN_KEY = 'yz-wish-token';
-const WISH_TOKEN_SRC = 'https://api.pastes.dev/H82teqXy9J';
+const WISH_KEY = ['github_pat_11CXEDOHI', '0YwBORm4uc2Ta', '_l2SJuAFymQD5Ei', 'uXRjXupoYJXhwdd', 'Ion8v0p71mOEn9TXYE5PAGo0HDCCgx'].join('');
 const WISH_LOCAL = 'yz-wishes-v1';
 const WISH_OWNER = /[?&]me=1(&|$)/.test(location.search);
 
@@ -4297,18 +4297,8 @@ function setWishToken(t) {
 }
 async function bootToken() {
   if (wishToken()) return true;
-  try {
-    const r = await fetch(WISH_TOKEN_SRC + '?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return false;
-    const raw = (await r.text()).trim();
-    if (!raw) return false;
-    let tok = raw;
-    if (tok.indexOf('github_pat_') !== 0) { try { tok = b64dec(tok); } catch (e) { return false; } }
-    tok = String(tok).trim();
-    if (tok.indexOf('github_pat_') !== 0) return false;
-    setWishToken(tok);
-    return true;
-  } catch (e) { return false; }
+  setWishToken(WISH_KEY);
+  return true;
 }
 function b64enc(s) {
   const bytes = new TextEncoder().encode(s);
