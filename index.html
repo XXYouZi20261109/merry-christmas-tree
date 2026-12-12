@@ -4515,6 +4515,23 @@ async function flushSave() {
   }
 }
 
+async function readRemote() {
+  const tries = [
+    () => fetch(WISH_API + '?t=' + Date.now(), { headers: authHead({ Accept: 'application/vnd.github.raw' }), cache: 'no-store', signal: AbortSignal.timeout(12000) }),
+    () => fetch('https://cdn.jsdelivr.net/gh/' + WISH_REPO + '@main/wishes.json?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(12000) }),
+    () => fetch(WISH_RAW + '?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(12000) }),
+  ];
+  for (let i = 0; i < tries.length; i++) {
+    try {
+      const res = await tries[i]();
+      if (!res.ok) continue;
+      const obj = JSON.parse(await res.text());
+      if (obj && Array.isArray(obj.wishes)) return obj;
+    } catch (e) {}
+  }
+  return null;
+}
+
 async function pullWishes() {
   const local = readWishLocal();
   if (local) {
@@ -4526,9 +4543,8 @@ async function pullWishes() {
   if (local) paintWishes();
   refreshSyncUI();
   try {
-    const res = await fetch(WISH_RAW + '?t=' + Date.now(), { signal: AbortSignal.timeout(12000), cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const obj = await res.json();
+    const obj = await readRemote();
+    if (!obj) throw new Error('NO_DATA');
     const remoteWishes = obj && obj.wishes;
     const remoteAt = Date.parse((obj && obj.updatedAt) || '') || 0;
     const remoteFilled = Array.isArray(remoteWishes) && remoteWishes.some((w) => w && String(w).trim());
@@ -4566,6 +4582,8 @@ if (WISH_OWNER) {
 function refreshSyncUI() {
   const btn = document.getElementById('btnSync');
   const tip = document.getElementById('syncTip');
+  const box = document.querySelector('#gift .sync');
+  if (box && WISH_OWNER) box.hidden = !!wishToken();
   if (!btn) return;
   const on = !!wishToken();
   btn.textContent = on ? '云端同步已开启 ✓' : '开启云端同步';
